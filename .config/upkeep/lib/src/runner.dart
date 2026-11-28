@@ -21,6 +21,7 @@ class UpkeepRunner {
             DotfilesCorpUpkeeper(),
             LocalBinUpkeeper(),
             GuacamoleUpkeeper(),
+            TermuiUpkeeper(),
             SkillsUpkeeper(),
             DartPubGlobalUpkeeper(),
             FlutterRepoUpkeeper(),
