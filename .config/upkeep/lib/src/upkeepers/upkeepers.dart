@@ -11,5 +11,6 @@ export 'local_bin_upkeeper.dart';
 export 'mise_upkeeper.dart';
 export 'os_upkeeper.dart';
 export 'skills_upkeeper.dart';
+export 'termui_upkeeper.dart';
 export 'upkeeper.dart';
 export 'vscode_upkeeper.dart';
