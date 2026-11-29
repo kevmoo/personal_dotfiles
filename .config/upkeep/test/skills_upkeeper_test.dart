@@ -366,7 +366,12 @@ void main() {
       'normalizeSkillLock pins updatedAt to installedAt in .skill-lock.json',
       () async {
         final dotfilesBare = Directory(path(['.dotfiles']));
-        await Process.run('git', ['init', '--bare', dotfilesBare.path]);
+        final initResult = await Process.run('git', [
+          'init',
+          '--bare',
+          dotfilesBare.path,
+        ]);
+        check(initResult.exitCode, because: '${initResult.stderr}').equals(0);
         File(p.join(dotfilesBare.path, 'info', 'exclude'))
             .writeAsStringSync('*\n!.agents/\n!.agents/.skill-lock.json\n');
 
@@ -384,19 +389,32 @@ void main() {
             '}',
           );
 
-        await Process.run('git', [
+        final addResult = await Process.run('git', [
           '--git-dir=${dotfilesBare.path}',
           '--work-tree=$home',
           'add',
           '.agents/.skill-lock.json',
         ]);
-        await Process.run('git', [
+        check(addResult.exitCode, because: '${addResult.stderr}').equals(0);
+        final commitResult = await Process.run('git', [
+          '-c',
+          'user.name=test',
+          '-c',
+          'user.email=test@example.com',
+          '-c',
+          'core.hooksPath=/dev/null',
+          '-c',
+          'commit.gpgsign=false',
           '--git-dir=${dotfilesBare.path}',
           '--work-tree=$home',
           'commit',
           '-m',
           'initial lock',
         ]);
+        check(
+          commitResult.exitCode,
+          because: '${commitResult.stderr}',
+        ).equals(0);
 
         // Simulate `npx skills update` bumping only updatedAt.
         lockFile.writeAsStringSync(
