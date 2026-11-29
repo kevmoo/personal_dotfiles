@@ -78,6 +78,8 @@
 !.zshrc.d/**
 !README.md
 !AGENTS.md
+!.github/
+!.github/**
 .config/zsh/rc.d/secrets.zsh
 .config/zsh/rc.d/local.zsh
 !.config/git/hooks/

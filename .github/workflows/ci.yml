@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Run weekly so Dart SDK / dependency regressions are caught early.
+    - cron: '0 0 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  PUB_ENVIRONMENT: bot.github
+
+jobs:
+  dart:
+    name: ${{ matrix.package }} (${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package:
+          - .config/upkeep
+          - .agents/skills/sidequest
+        sdk:
+          - stable
+          - dev
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - id: install
+        name: Install dependencies
+        run: dart pub get
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed .
+        if: always() && steps.install.outcome == 'success'
+      - name: Analyze code
+        run: dart analyze --fatal-infos
+        if: always() && steps.install.outcome == 'success'
+      - name: Run tests
+        run: dart test
+        if: always() && steps.install.outcome == 'success'
+
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Lint shell scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts=(.config/git/hooks/*.sh)
+          for f in .local/bin/*; do
+            [[ -f "$f" ]] || continue
+            first_line=$(head -n 1 "$f")
+            if [[ "$first_line" =~ ^#!.*[/[:space:]](sh|bash)$ ]]; then
+              scripts+=("$f")
+            fi
+          done
+          echo "Checking ${#scripts[@]} shell scripts..."
+          shellcheck "${scripts[@]}"
