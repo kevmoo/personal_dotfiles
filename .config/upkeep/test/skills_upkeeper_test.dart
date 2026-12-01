@@ -133,28 +133,31 @@ void main() {
           .isTrue;
     });
 
-    test('explicit syncUpstream update invokes npx skills update', () async {
-      Directory(p.join(home, '.agents', 'skills', 'alpha'))
-          .createSync(recursive: true);
-      Directory(p.join(home, '.claude', 'skills')).createSync(recursive: true);
-      final upkeeper = SkillsUpkeeper(
-        homeDirOverride: home,
-        processRunner: (executable, arguments) async {
-          calls.add([executable, ...arguments]);
-          return ProcessResult(0, 0, '', '');
-        },
-      );
+    test(
+      'explicit syncUpstream update invokes npx skills update -g -y',
+      () async {
+        Directory(p.join(home, '.agents', 'skills', 'alpha'))
+            .createSync(recursive: true);
+        Directory(p.join(home, '.claude', 'skills'))
+            .createSync(recursive: true);
+        final upkeeper = SkillsUpkeeper(
+          homeDirOverride: home,
+          processRunner: (executable, arguments) async {
+            calls.add([executable, ...arguments]);
+            return ProcessResult(0, 0, '', '');
+          },
+        );
 
-      final result = await upkeeper.update(syncUpstream: true);
+        final result = await upkeeper.update(syncUpstream: true);
 
-      check(result.success).isTrue;
-      check(calls).deepEquals([
-        ['npx', 'skills', 'update', '-g'],
-        ['npx', 'skills', 'update'],
-      ]);
-      check(Link(p.join(home, '.claude', 'skills', 'alpha')).existsSync())
-          .isTrue;
-    });
+        check(result.success).isTrue;
+        check(calls).deepEquals([
+          ['npx', 'skills', 'update', '-g', '-y'],
+        ]);
+        check(Link(p.join(home, '.claude', 'skills', 'alpha')).existsSync())
+            .isTrue;
+      },
+    );
 
     test('never invokes npx, because skills check applies updates', () async {
       writeLock({'alpha': entry('kevmoo/repo', 'same')});
@@ -330,6 +333,130 @@ void main() {
       check(upkeeper.needsReconciliation(home)).isFalse;
     });
 
+    test('prunes .gemini/config/skills shadows when skills.json loads .agents/skills', () {
+      File(path(['.gemini', 'config', 'skills.json']))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '{\n'
+          '  // Corp JSONC comment\n'
+          '  "entries": [\n'
+          '    { "path": "${path(['.agents', 'skills'])}" }\n'
+          '  ]\n'
+          '}\n',
+        );
+      final cfgSkills = Directory(path(['.gemini', 'config', 'skills']))
+        ..createSync(recursive: true);
+      // Plain directory copy (dropped by npx skills update inside Jetski).
+      File(p.join(cfgSkills.path, 'alpha', 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale copy');
+      // Symlink shadow (dropped by npx skills outside Jetski).
+      Link(p.join(cfgSkills.path, 'beta'))
+          .createSync(path(['.agents', 'skills', 'beta']));
+      // Dangling link into .agents/skills.
+      Link(p.join(cfgSkills.path, 'retired'))
+          .createSync(path(['.agents', 'skills', 'retired']));
+      // Unrelated corp symlink (even if target is absent in test env).
+      Link(p.join(cfgSkills.path, 'cloudtop-browser'))
+          .createSync('/nonexistent/google3/skill');
+
+      check(upkeeper.needsReconciliation(home)).isTrue;
+      upkeeper.reconcileSymlinks(home);
+      check(upkeeper.needsReconciliation(home)).isFalse;
+
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'alpha'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.notFound);
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'beta'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.notFound);
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'retired'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.notFound);
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'cloudtop-browser'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.link);
+    });
+
+    test(
+      'prunes .gemini/config/skills shadows when user-plugin/skills exists',
+      () {
+        Directory(
+          path(['.gemini', 'config', 'plugins', 'user-plugin', 'skills']),
+        ).createSync(recursive: true);
+        final cfgSkills = Directory(path(['.gemini', 'config', 'skills']))
+          ..createSync(recursive: true);
+        File(p.join(cfgSkills.path, 'alpha', 'SKILL.md'))
+          ..createSync(recursive: true)
+          ..writeAsStringSync('stale copy');
+
+        check(upkeeper.needsReconciliation(home)).isTrue;
+        upkeeper.reconcileSymlinks(home);
+        check(upkeeper.needsReconciliation(home)).isFalse;
+
+        check(
+          FileSystemEntity.typeSync(
+            p.join(cfgSkills.path, 'alpha'),
+            followLinks: false,
+          ),
+        ).equals(FileSystemEntityType.notFound);
+        check(
+          Link(
+            path([
+              '.gemini',
+              'config',
+              'plugins',
+              'user-plugin',
+              'skills',
+              'alpha',
+            ]),
+          ).existsSync(),
+        ).isTrue;
+      },
+    );
+
+    test('replaces plain .gemini/config/skills copies with symlinks when no external config exists', () {
+      // Commented-out .agents/skills must not count as active config.
+      File(path(['.gemini', 'config', 'skills.json']))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// disabled: .agents/skills\n{}\n');
+      final cfgSkills = Directory(path(['.gemini', 'config', 'skills']))
+        ..createSync(recursive: true);
+      File(p.join(cfgSkills.path, 'alpha', 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale copy');
+      Link(p.join(cfgSkills.path, 'beta'))
+          .createSync(path(['.agents', 'skills', 'beta']));
+
+      check(upkeeper.needsReconciliation(home)).isTrue;
+      upkeeper.reconcileSymlinks(home);
+      check(upkeeper.needsReconciliation(home)).isFalse;
+
+      final alphaLink = Link(p.join(cfgSkills.path, 'alpha'));
+      check(FileSystemEntity.typeSync(alphaLink.path, followLinks: false))
+          .equals(FileSystemEntityType.link);
+      check(alphaLink.targetSync())
+          .equals(path(['.agents', 'skills', 'alpha']));
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'beta'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.link);
+    });
+
     test('uncommittedSkillFiles detects untracked files even when status.showUntrackedFiles is no', () async {
       final dotfilesBare = Directory(path(['.dotfiles']));
       await Process.run('git', ['init', '--bare', dotfilesBare.path]);
@@ -416,7 +543,8 @@ void main() {
           because: '${commitResult.stderr}',
         ).equals(0);
 
-        // Simulate `npx skills update` bumping only updatedAt.
+        // Simulate `npx skills update` bumping updatedAt and writing
+        // machine-local lastSelectedAgents.
         lockFile.writeAsStringSync(
           '{\n'
           '  "version": 3,\n'
@@ -425,7 +553,11 @@ void main() {
           '      "installedAt": "2026-06-05T01:21:48.061Z",\n'
           '      "updatedAt": "2026-09-23T18:00:00.000Z"\n'
           '    }\n'
-          '  }\n'
+          '  },\n'
+          '  "lastSelectedAgents": [\n'
+          '    "antigravity",\n'
+          '    "gemini-cli"\n'
+          '  ]\n'
           '}',
         );
 
@@ -433,9 +565,10 @@ void main() {
 
         final dirty = await upkeeper.uncommittedSkillFiles(home);
         check(dirty).isEmpty;
-        check(lockFile.readAsStringSync())
-            .contains('"updatedAt": "2026-06-05T01:21:48.061Z"');
-        check(lockFile.readAsStringSync().endsWith('\n')).isFalse;
+        final content = lockFile.readAsStringSync();
+        check(content).contains('"updatedAt": "2026-06-05T01:21:48.061Z"');
+        check(content).not(.it()..contains('lastSelectedAgents'));
+        check(content.endsWith('\n')).isFalse;
       },
     );
   });

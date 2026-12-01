@@ -153,5 +153,64 @@ void main() {
       check(File(p.join(home, 'config')).readAsStringSync())
           .equals('conflicting local edit');
     });
+
+    test('dot pull prunes .gemini/config/skills shadows when skills.json loads .agents/skills', () async {
+      File(p.join(home, '.gemini', 'config', 'skills.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '{\n'
+          '  // comment\n'
+          '  "entries": [{ "path": "$home/.agents/skills" }]\n'
+          '}\n',
+        );
+      final cfgSkills = Directory(p.join(home, '.gemini', 'config', 'skills'))
+        ..createSync(recursive: true);
+      File(p.join(cfgSkills.path, 'alpha', 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale copy');
+      Link(p.join(cfgSkills.path, 'retired'))
+          .createSync(p.join(home, '.agents', 'skills', 'retired'));
+      Link(p.join(cfgSkills.path, 'cloudtop-browser'))
+          .createSync('/nonexistent/google3/skill');
+
+      final pullRes = await runDot(['pull']);
+      check(pullRes.exitCode, because: '${pullRes.stderr}').equals(0);
+
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'alpha'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.notFound);
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'retired'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.notFound);
+      check(
+        FileSystemEntity.typeSync(
+          p.join(cfgSkills.path, 'cloudtop-browser'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.link);
+    });
+
+    test('dot pull converts plain .gemini/config/skills copies to symlinks when no external config exists', () async {
+      final cfgSkills = Directory(p.join(home, '.gemini', 'config', 'skills'))
+        ..createSync(recursive: true);
+      File(p.join(cfgSkills.path, 'alpha', 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale copy');
+
+      final pullRes = await runDot(['pull']);
+      check(pullRes.exitCode, because: '${pullRes.stderr}').equals(0);
+
+      final alphaLink = Link(p.join(cfgSkills.path, 'alpha'));
+      check(FileSystemEntity.typeSync(alphaLink.path, followLinks: false))
+          .equals(FileSystemEntityType.link);
+      check(alphaLink.targetSync())
+          .equals(p.join(home, '.agents', 'skills', 'alpha'));
+    });
   });
 }

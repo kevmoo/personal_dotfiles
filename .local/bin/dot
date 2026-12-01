@@ -72,6 +72,53 @@ sync_link_dir() {
   done
 }
 
+has_external_gemini_skills_config() {
+  if [ -d "$home_dir/.gemini/config/plugins/user-plugin/skills" ]; then
+    return 0
+  fi
+  skills_json="$home_dir/.gemini/config/skills.json"
+  if [ -f "$skills_json" ] &&
+     sed -e 's|^[[:space:]]*//.*||' -e 's|[[:space:]]//.*||' "$skills_json" | grep -q '\.agents/skills'; then
+    return 0
+  fi
+  return 1
+}
+
+reconcile_gemini_config_skills() {
+  cfg_skills="$home_dir/.gemini/config/skills"
+  [ -d "$cfg_skills" ] || return 0
+  if has_external_gemini_skills_config; then
+    for skill_dir in "$agents_skills"/*; do
+      [ -d "$skill_dir" ] || continue
+      name="${skill_dir##*/}"
+      entry="$cfg_skills/$name"
+      if [ -L "$entry" ]; then
+        rm -f "$entry"
+      elif [ -d "$entry" ]; then
+        rm -rf "$entry"
+      fi
+    done
+  else
+    for skill_dir in "$agents_skills"/*; do
+      [ -d "$skill_dir" ] || continue
+      name="${skill_dir##*/}"
+      entry="$cfg_skills/$name"
+      if [ -d "$entry" ] && [ ! -L "$entry" ]; then
+        rm -rf "$entry"
+        ln -s "$skill_dir" "$entry"
+      fi
+    done
+  fi
+  for link in "$cfg_skills"/*; do
+    if [ -L "$link" ] && [ ! -e "$link" ]; then
+      target="$(readlink "$link" 2>/dev/null || true)"
+      case "$target" in
+        */.agents/skills/*) rm -f "$link" ;;
+      esac
+    fi
+  done
+}
+
 if [ "$has_refspec" -eq 0 ] && dot_git fetch -q 2>/dev/null; then
   changed="$(dot_git diff --name-only HEAD 2>/dev/null || true)"
   if [ -n "$changed" ] && [ "$has_autostash" -eq 0 ] &&
@@ -94,4 +141,5 @@ if [ -d "$agents_skills" ]; then
     mkdir -p "$home_dir/.gemini/antigravity-ide/plugins"
     ensure_link "$home_dir/.gemini/antigravity-ide/plugins/user-plugin" "$home_dir/.gemini/config/plugins/user-plugin"
   fi
+  reconcile_gemini_config_skills
 fi
