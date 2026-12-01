@@ -24,9 +24,10 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/mattpocock/skills.git",
       "skillPath": "skills/engineering/domain-modeling/SKILL.md",
-      "skillFolderHash": "ea30ee454ba264543dbe40737973b1a5afb9f0e6",
+      "skillFolderHash": "e6ad07cda2c7debcb9cdcf796d6101898b4eb158",
       "installedAt": "2026-06-25T22:48:36.815Z",
-      "updatedAt": "2026-06-25T22:48:36.815Z"
+      "updatedAt": "2026-06-25T22:48:36.815Z",
+      "commit": "fe3b143d813e0d9f0b22531e4e4c5f239745d643"
     },
     "just-brainstorm": {
       "source": "kevmoo/kevmoo_skills",
@@ -106,9 +107,10 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
       "skillPath": "skills/sem-cli/SKILL.md",
-      "skillFolderHash": "c14553533f9074f5ee02fb21fae92f36dc7a3ca7",
+      "skillFolderHash": "dff04f3d1c95bd2ec8d798720a9f7f718e60fdca",
       "installedAt": "2026-09-07T00:11:12.877Z",
-      "updatedAt": "2026-09-07T00:11:12.877Z"
+      "updatedAt": "2026-09-07T00:11:12.877Z",
+      "commit": "734af2e36a39512d02673b673a0c42e5872647dd"
     },
     "duckdb": {
       "source": "kevmoo/kevmoo_skills",
@@ -143,29 +145,30 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
       "skillPath": "skills/pr-review/SKILL.md",
-      "skillFolderHash": "8f26cf209bf34934ab34e09200c6f30c72971654",
+      "skillFolderHash": "71ecf9e58bd3e40001d087954cbd4fbf4b9aa14d",
       "installedAt": "2026-09-23T23:36:37.331Z",
-      "updatedAt": "2026-09-23T23:36:37.331Z"
+      "updatedAt": "2026-09-23T23:36:37.331Z",
+      "commit": "734af2e36a39512d02673b673a0c42e5872647dd"
     },
     "gh-post": {
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/scripts.dart.git",
       "skillPath": "skills/gh-post/SKILL.md",
-      "skillFolderHash": "12009a90ee511246a996cbba3bc7716764c91b12",
+      "skillFolderHash": "d78c5c5b17492a323b67849c28ce69be0a1d05e6",
       "installedAt": "2026-09-23T23:36:39.381Z",
       "updatedAt": "2026-09-23T23:36:39.381Z",
-      "commit": "502c6a20ca8d2124a40057efef4772a30a43c638"
+      "commit": "fd07e6ae83f32c5ed398bec94201d4349d02686a"
     },
     "pr-triage": {
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/scripts.dart.git",
       "skillPath": "skills/pr-triage/SKILL.md",
-      "skillFolderHash": "61f784c8e9f1936850c4a9938d882cde1f7ee432",
+      "skillFolderHash": "d476be4436ee1d855e1033440922bca472458ed9",
       "installedAt": "2026-09-23T23:36:39.383Z",
       "updatedAt": "2026-09-23T23:36:39.383Z",
-      "commit": "56c3547a33adb7d3bce2f46740085d605ab19e26"
+      "commit": "fd07e6ae83f32c5ed398bec94201d4349d02686a"
     },
     "sharpen-later": {
       "source": "kevmoo/kevmoo_skills",
@@ -199,9 +202,10 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
       "skillPath": "skills/cold-read/SKILL.md",
-      "skillFolderHash": "c52f22df84881877277706b4b8d0b3b19deb60e4",
+      "skillFolderHash": "efdc9812e12a648c3d36ab13d1610150fdce6f30",
       "installedAt": "2026-10-10T22:52:45.064Z",
-      "updatedAt": "2026-10-10T22:52:45.064Z"
+      "updatedAt": "2026-10-10T22:52:45.064Z",
+      "commit": "734af2e36a39512d02673b673a0c42e5872647dd"
     },
     "quiz-me": {
       "source": "kevmoo/kevmoo_skills",
@@ -234,29 +238,14 @@
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/scripts.dart.git",
-      "commit": "a54b63d17f0b386fc47e1b569cbfe1cddd0d42f7",
+      "commit": "fd07e6ae83f32c5ed398bec94201d4349d02686a",
       "skillPath": "skills/prose-review/SKILL.md",
-      "skillFolderHash": "6d211808519b9120554b42dd9bd6b1fad28ee3aa",
+      "skillFolderHash": "f75a2e6775e31af1778ac5b6b1a0de4e54d07c2a",
       "installedAt": "2026-11-20T19:59:53.349Z",
       "updatedAt": "2026-11-20T19:59:53.349Z"
     }
   },
   "dismissed": {
     "findSkillsPrompt": true
-  },
-  "lastSelectedAgents": [
-    "amp",
-    "antigravity",
-    "antigravity-cli",
-    "cline",
-    "codex",
-    "cursor",
-    "deepagents",
-    "gemini-cli",
-    "github-copilot",
-    "kimi-code-cli",
-    "opencode",
-    "warp",
-    "zed"
-  ]
+  }
 }
