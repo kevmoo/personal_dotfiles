@@ -145,20 +145,20 @@
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
       "skillPath": "skills/pr-review/SKILL.md",
-      "skillFolderHash": "71ecf9e58bd3e40001d087954cbd4fbf4b9aa14d",
+      "skillFolderHash": "2afcce1a71ca6a9528077e1fd84fd27aed555127",
       "installedAt": "2026-09-23T23:36:37.331Z",
       "updatedAt": "2026-09-23T23:36:37.331Z",
-      "commit": "734af2e36a39512d02673b673a0c42e5872647dd"
+      "commit": "2e2881ee5974e177fec67a15e4adf08d5ae2628a"
     },
     "gh-post": {
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
       "sourceUrl": "https://github.com/kevmoo/scripts.dart.git",
       "skillPath": "skills/gh-post/SKILL.md",
-      "skillFolderHash": "d78c5c5b17492a323b67849c28ce69be0a1d05e6",
+      "skillFolderHash": "a5d8b39c46ef1a37867984788215c333dd3681e3",
       "installedAt": "2026-09-23T23:36:39.381Z",
       "updatedAt": "2026-09-23T23:36:39.381Z",
-      "commit": "fd07e6ae83f32c5ed398bec94201d4349d02686a"
+      "commit": "91c42b0da0765e30213fd8a669b9de293ccea624"
     },
     "pr-triage": {
       "source": "kevmoo/scripts.dart",
