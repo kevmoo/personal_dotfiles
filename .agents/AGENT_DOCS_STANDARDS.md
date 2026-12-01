@@ -12,12 +12,13 @@ Authoritative standards for authoring and maintaining `SKILL.md`, `AGENTS.md`,
   within budget; only offload large JSON/YAML schemas, GraphQL queries, or long
   lookup tables into `references/<topic>.md` (`<= 20,000` chars per file) when a
   skill exceeds `25,000` characters or the reference material is rarely needed.
-- **Always-On Instruction Files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md` `<=
-15,000` chars / `~3,750` tokens)**: Every character in an always-on
+- **Always-On Instruction Files (`AGENTS.md`, `CLAUDE.md`, `GEMINI.md`
+  `<= 15,000` chars / `~3,750` tokens)**: Every character in an always-on
   instruction file taxes every turn of every session. Offload one-time
   workstation onboarding, deep architecture guides, and optional playbooks into
-  `docs/<topic>.md`, `references/<topic>.md`, or `.agents/skills/<name>/SKILL.md`,
-  linking each from `AGENTS.md` with a 1-line conditional read cue (for example:
+  `docs/<topic>.md`, `references/<topic>.md`, or
+  `.agents/skills/<name>/SKILL.md`, linking each from `AGENTS.md` with a 1-line
+  conditional read cue (for example:
   `For macOS onboarding, read [docs/mac_setup.md](docs/mac_setup.md)`).
 - **Zero Content Loss & No Safety-Critical Hop Splits**: Never lower a
   `SKILL.md` or `AGENTS.md` character count by silently deleting CLI flags,
@@ -78,11 +79,10 @@ Authoritative standards for authoring and maintaining `SKILL.md`, `AGENTS.md`,
   (`bash`, `sh`, `dart`, `python`, `json`, `yaml`, etc., including `# comment`
   lines inside code blocks) or as CLI flag prefixes inside inline backticks; use
   ASCII `--` or `-`.
-- **No `[TOC]` & No Hardcoded `/tmp`**: Omit `[TOC]` and
-  `<!-- mdformat ... -->` in GitHub Markdown (use Prettier-safe `> [!NOTE]`
-  alerts with an empty `>` separator line). Avoid unguarded hardcoded `/tmp/...`
-  paths in reusable scripts/commands (use `mktemp -d` or session-scoped
-  directories).
+- **No `[TOC]` & No Hardcoded `/tmp`**: Omit `[TOC]` and `<!-- mdformat ... -->`
+  in GitHub Markdown (use Prettier-safe `> [!NOTE]` alerts with an empty `>`
+  separator line). Avoid unguarded hardcoded `/tmp/...` paths in reusable
+  scripts/commands (use `mktemp -d` or session-scoped directories).
 - **Internal Markdown Link & Reference Integrity**: Every internal Markdown link
   across `.md` files must resolve to an existing file on disk (prefer paths
   relative to the source document over leading-slash `/...` links, and wrap
@@ -101,12 +101,14 @@ Authoritative standards for authoring and maintaining `SKILL.md`, `AGENTS.md`,
 - **Banner Format**: Render at the top of review and PR draft preview artifacts
   (and in chat):
   `🛡️ Paranoia Tier: Ring <0..4B> (<Label>) · Confidence: <High|Low> · Door: <🚪 One-Way | 🔄 Two-Way>`
-- **Reuse Ring (`Ring 0..4B`)**: `Ring 0` (personal dotfiles & private configs) ·
-  `Ring 1-2` (public skills, utilities & internal scripts) · `Ring 3` (published
-  `pub.dev` packages) · `Ring 4A` (upstream Dart/Flutter framework & packages) ·
-  `Ring 4B` (upstream C++, Dart VM internals, WIMP, Skwasm engine). Default to
-  `Review Mode: Standard` on `Ring 0-2` and `Review Mode: Deep` on `Ring 3-4` or
-  when `--deep` (`--paranoid`) is passed.
+- **Reuse Ring (`Ring 0..4B`)**: `Ring 0` (personal dotfiles & private configs)
+  · `Ring 1-2` (public skills, utilities & internal scripts) · `Ring 3`
+  (published `pub.dev` packages) · `Ring 4A` (upstream Dart/Flutter framework &
+  packages) · `Ring 4B` (upstream C++, Dart VM internals, WIMP, Skwasm engine).
+  Default to `Review Mode: Standard` on `Ring 0-2` and `Review Mode: Deep` on
+  `Ring 3-4` or when `--deep` (`--paranoid`) is passed. On `Ring 4A/4B`, `Deep`
+  means high architectural skepticism and strict reviewer-budget discipline
+  (minimal diffs, no speculative test sprawl).
 - **Confidence (`High | Low`)**: `High` for familiar pure Dart, CLI, package &
   framework code; `Low` (forcing `Review Mode: Deep`) for unfamiliar C++, VM
   internals, or WIMP/Skwasm/engine plumbing.
