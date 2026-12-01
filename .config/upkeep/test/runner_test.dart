@@ -172,7 +172,7 @@ void main() {
 
       await runner.updateSelected(['skills'], syncUpstreamSkills: true);
       check(calls).deepEquals([
-        ['npx', 'skills', 'update', '-g'],
+        ['npx', 'skills', 'update', '-g', '-y'],
       ]);
     });
   });

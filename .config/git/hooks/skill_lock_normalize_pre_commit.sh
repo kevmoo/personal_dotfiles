@@ -5,11 +5,11 @@ set -e
 # However, this explicitly ensures the CWD is the repo root.
 cd "$(git rev-parse --show-toplevel)"
 
-# `npx skills` stamps every add/update with `updatedAt: <now>` and never reads
-# it back. That makes it per-machine metadata in a shared file: two machines
-# syncing the same upstream skill produce a one-line conflicting diff even when
-# the vendored content is byte-identical. `installedAt` is preserved from the
-# existing entry, so once committed it is stable everywhere. Pin updatedAt to it.
+# `npx skills` stamps every add/update with `updatedAt: <now>` and overwrites
+# `lastSelectedAgents` on interactive `skills add` (neither is read by
+# `npx skills update -g`). That makes both per-machine metadata in a shared
+# file. `installedAt` is preserved from the existing entry, so pin `updatedAt`
+# to it and strip `lastSelectedAgents`.
 lock='.agents/.skill-lock.json'
 
 # Only act when the lock is staged.
@@ -34,8 +34,8 @@ trap 'rm -f "$tmp"' EXIT
 
 # Assign first so a jq failure triggers set -e instead of being masked by printf.
 # Command substitution strips the trailing newline, matching how `npx skills`
-# writes the file, so the only diff is the updatedAt values themselves.
-normalized=$(jq '.skills |= with_entries(
+# writes the file, so the only diff is the normalized fields themselves.
+normalized=$(jq 'del(.lastSelectedAgents) | .skills |= with_entries(
   if .value.installedAt then .value.updatedAt = .value.installedAt else . end
 )' "$lock")
 printf '%s' "$normalized" > "$tmp"
@@ -43,7 +43,7 @@ printf '%s' "$normalized" > "$tmp"
 if ! cmp -s "$tmp" "$lock"; then
   cat "$tmp" > "$lock"
   git add "$lock"
-  echo "🔧 Normalized updatedAt -> installedAt in $lock"
+  echo "🔧 Normalized updatedAt and stripped lastSelectedAgents in $lock"
 fi
 
 # Fail if normalizing the lock reverted all staged changes, resulting in an empty commit.

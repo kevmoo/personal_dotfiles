@@ -143,47 +143,37 @@ class SkillsUpkeeper implements Upkeeper {
         );
       }
 
-      // 1. Run global skills update (npx skills update -g)
-      final globalProc = await _run('npx', ['skills', 'update', '-g']);
-      final globalSuccess = globalProc.exitCode == 0;
+      // 1. Run global skills update (npx skills update -g -y)
+      final proc = await _run('npx', ['skills', 'update', '-g', '-y']);
+      final success = proc.exitCode == 0;
 
-      // 2. Run local skills update if .agents directory exists
-      var localSuccess = true;
-      if (Directory(p.join(home, '.agents')).existsSync()) {
-        final localProc = await _run('npx', [
-          'skills',
-          'update',
-        ], workingDirectory: home);
-        localSuccess = localProc.exitCode == 0;
-      }
-
-      // 3. Normalize .agents/.skill-lock.json (pin updatedAt -> installedAt)
+      // 2. Normalize .agents/.skill-lock.json (pin updatedAt -> installedAt,
+      //    strip machine-local lastSelectedAgents)
       normalizeSkillLock(home);
 
-      // 4. Reconcile symlinks in ~/.claude/skills/ and ~/.gemini/
+      // 3. Reconcile symlinks in ~/.claude/skills/ and ~/.gemini/
       reconcileSymlinks(home);
 
-      // 5. Report any uncommitted/untracked files under .agents in ~/.dotfiles
+      // 4. Report any uncommitted/untracked files under .agents in ~/.dotfiles
       final dirty = await uncommittedSkillFiles(home);
       final dirtySuffix = dirty.isNotEmpty
           ? ' (${dirty.length} uncommitted/untracked file(s) in ~/.agents/)'
           : '';
 
-      if (globalSuccess && localSuccess) {
+      if (success) {
         return UpkeepResult(
           upkeeperId: id,
           displayName: displayName,
           success: true,
-          message:
-              'Successfully updated agent skills (global and local)$dirtySuffix',
+          message: 'Successfully updated agent skills$dirtySuffix',
         );
       } else {
         return UpkeepResult(
           upkeeperId: id,
           displayName: displayName,
           success: false,
-          message: 'Failed to update some agent skills$dirtySuffix',
-          errorMessage: 'Global output: ${globalProc.stderr.toString().trim()}',
+          message: 'Failed to update agent skills$dirtySuffix',
+          errorMessage: proc.stderr.toString().trim(),
         );
       }
     } catch (e) {
@@ -254,9 +244,9 @@ class SkillsUpkeeper implements Upkeeper {
     };
   }
 
-  /// Pins `updatedAt` to `installedAt` for every entry in
-  /// `.agents/.skill-lock.json` so `npx skills` timestamp churn does not dirty
-  /// `~/.dotfiles` across machines.
+  /// Pins `updatedAt` to `installedAt` and strips machine-local
+  /// `lastSelectedAgents` in `.agents/.skill-lock.json` so `npx skills`
+  /// metadata churn does not dirty `~/.dotfiles` across machines.
   @visibleForTesting
   void normalizeSkillLock(String home) {
     final lockFile = File(p.join(home, '.agents', '.skill-lock.json'));
@@ -268,7 +258,7 @@ class SkillsUpkeeper implements Upkeeper {
       final skills = decoded['skills'];
       if (skills is! Map<String, dynamic>) return;
 
-      var changed = false;
+      var changed = decoded.remove('lastSelectedAgents') != null;
       for (final entry in skills.values) {
         if (entry is Map<String, dynamic>) {
           final installedAt = entry['installedAt'];
@@ -381,14 +371,132 @@ class SkillsUpkeeper implements Upkeeper {
         configUserPlugin.path,
       );
     }
+
+    // 4. Clean up or symlink `~/.gemini/config/skills/` entries dropped by
+    // `npx skills update` (which defaults to plain directory copies under
+    // Antigravity when run inside Jetski).
+    _reconcileGeminiConfigSkills(geminiDir, agentsSkillsDir);
   }
 }
 
-/// Whether any `.gemini` target (user-plugin skills, antigravity IDE) is
-/// missing links or holds dangling ones.
+/// Whether Gemini already loads `~/.agents/skills` via `user-plugin/skills`
+/// or `~/.gemini/config/skills.json` (which allows JSONC `//` comments).
+bool _hasExternalGeminiSkillsConfig(Directory geminiDir) {
+  if (Directory(
+    p.join(geminiDir.path, 'config', 'plugins', 'user-plugin', 'skills'),
+  ).existsSync()) {
+    return true;
+  }
+  final skillsJson = File(p.join(geminiDir.path, 'config', 'skills.json'));
+  if (!skillsJson.existsSync()) return false;
+  final stripped = skillsJson.readAsStringSync().replaceAll(
+    RegExp(r'(^|\s)//.*', multiLine: true),
+    r'$1',
+  );
+  return stripped.contains('.agents/skills');
+}
+
+/// Whether [link] inside [dir] is a dangling symlink targeting
+/// [agentsSkillsDir]. Unrelated symlinks (such as corp depot links) return
+/// `false`.
+bool _isDanglingAgentsSkillLink(
+  Link link,
+  Directory dir,
+  Directory agentsSkillsDir,
+) {
+  final targetPath = link.targetSync();
+  final resolvedTarget = p.isAbsolute(targetPath)
+      ? p.normalize(targetPath)
+      : p.normalize(p.join(dir.path, targetPath));
+  if (!p.isWithin(agentsSkillsDir.path, resolvedTarget)) return false;
+  return FileSystemEntity.typeSync(resolvedTarget) ==
+      FileSystemEntityType.notFound;
+}
+
+/// Whether `~/.gemini/config/skills/` holds shadows or dangling `.agents`
+/// links that need reconciliation.
+bool _geminiConfigSkillsNeedsReconciliation(
+  Directory geminiDir,
+  Directory agentsSkillsDir,
+) {
+  final configSkillsDir = Directory(p.join(geminiDir.path, 'config', 'skills'));
+  if (!configSkillsDir.existsSync()) return false;
+
+  final agentSkillNames = {
+    for (final d in _skillDirs(agentsSkillsDir)) p.basename(d.path),
+  };
+  final externalConfig = _hasExternalGeminiSkillsConfig(geminiDir);
+
+  for (final entity in configSkillsDir.listSync(followLinks: false)) {
+    final name = p.basename(entity.path);
+    if (agentSkillNames.contains(name)) {
+      if (externalConfig || entity is Directory) return true;
+    } else if (entity is Link &&
+        _isDanglingAgentsSkillLink(entity, configSkillsDir, agentsSkillsDir)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void _deleteEntity(FileSystemEntity entity) {
+  if (entity is Directory) {
+    entity.deleteSync(recursive: true);
+  } else {
+    entity.deleteSync();
+  }
+}
+
+/// Reconciles `~/.gemini/config/skills/` entries matching `~/.agents/skills/`:
+/// - When `skills.json` loads `.agents/skills` or `user-plugin/skills` exists,
+///   deletes both plain-directory copies and symlinks matching `.agents/skills`
+///   so `skills.json` exclusions and canonical skill updates are not shadowed.
+/// - Otherwise (standalone non-corp Antigravity), replaces plain-directory
+///   copies with symlinks pointing at `~/.agents/skills/<name>`.
+/// Unrelated entries (such as corp depot symlinks) are never modified.
+void _reconcileGeminiConfigSkills(
+  Directory geminiDir,
+  Directory agentsSkillsDir,
+) {
+  final configSkillsDir = Directory(p.join(geminiDir.path, 'config', 'skills'));
+  if (!configSkillsDir.existsSync()) return;
+
+  final agentSkillPaths = {
+    for (final d in _skillDirs(agentsSkillsDir)) p.basename(d.path): d.path,
+  };
+  final externalConfig = _hasExternalGeminiSkillsConfig(geminiDir);
+
+  for (final entity in configSkillsDir.listSync(followLinks: false)) {
+    final canonicalPath = agentSkillPaths[p.basename(entity.path)];
+    if (canonicalPath == null) {
+      if (entity is Link &&
+          _isDanglingAgentsSkillLink(
+            entity,
+            configSkillsDir,
+            agentsSkillsDir,
+          )) {
+        entity.deleteSync();
+      }
+      continue;
+    }
+    if (externalConfig) {
+      _deleteEntity(entity);
+    } else if (entity is Directory) {
+      entity.deleteSync(recursive: true);
+      Link(entity.path).createSync(canonicalPath);
+    }
+  }
+}
+
+/// Whether any `.gemini` target (user-plugin skills, antigravity IDE, or
+/// `~/.gemini/config/skills` shadows) needs reconciliation.
 bool _geminiNeedsReconciliation(String home, Directory agentsSkillsDir) {
   final geminiDir = Directory(p.join(home, '.gemini'));
   if (!geminiDir.existsSync()) return false;
+
+  if (_geminiConfigSkillsNeedsReconciliation(geminiDir, agentsSkillsDir)) {
+    return true;
+  }
 
   final userPluginSkillsDir = Directory(
     p.join(geminiDir.path, 'config', 'plugins', 'user-plugin', 'skills'),
