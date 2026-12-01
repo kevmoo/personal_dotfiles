@@ -245,6 +245,12 @@
   (`readAsStringSync()`) specifically for static documentation drift
   (`README.md` `--help` blocks), build/package metadata sync (`BUILD`,
   `pubspec.yaml`), and code-generator input/output fixtures.
+- **Perf/Refactor Minimalism vs. Bug-Fix Regression Tests**: Audit existing
+  cross-backend and package suites before adding new test files. Keep pure
+  perf/refactor tests concise (`~40–80` lines) and scoped strictly to newly
+  introduced algorithm or chunking boundaries rather than exhaustive matrices
+  for unchanged behavior; bug fixes still require a concise failing-without-fix
+  regression test.
 
 <!-- END_SPOT_DEF: dart-test-no-change-detectors -->
 

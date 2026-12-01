@@ -59,14 +59,15 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   (`git commit -F -`, `gh pr create --body-file -`) via `<< 'EOF'`, never
   `"..."`.
 - **Waiting & Kill-Before-Pivot (3-Tier)**:
-  1. **Wait**: End turn with **zero** tool calls (`NotificationTimeoutSeconds: 300`);
-     no `sleep` loops or `manage_task(status)` polls.
+  1. **Wait**: End turn with **zero** tool calls
+     (`NotificationTimeoutSeconds: 300`); no `sleep` loops or
+     `manage_task(status)` polls.
   2. **Pivot**: Call `manage_task(Action: "kill", TaskId: "<id>")` (`TaskStop`)
      before pivoting; never bound `grep`/`find` with `| head -n N`.
-  3. **Daemons/Kill**: Start servers with `IsDaemon: true` (`run_in_background: true`,
-     never `nohup ... & disown`). Verify PID/CWD (`lsof -ti :<PORT>`,
-     `lsof -a -d cwd -p <PID>`) before `kill <PID>`, or `pkill -f "[/]full/path/..."`
-     (never unscoped `pkill`/`killall`).
+  3. **Daemons/Kill**: Start servers with `IsDaemon: true`
+     (`run_in_background: true`, never `nohup ... & disown`). Verify PID/CWD
+     (`lsof -ti :<PORT>`, `lsof -a -d cwd -p <PID>`) before `kill <PID>`, or
+     `pkill -f "[/]full/path/..."` (never unscoped `pkill`/`killall`).
 
 ## Engineering Discipline
 
@@ -107,8 +108,9 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   `SCORECARD.md`, `pm-orient`, and open Dolt tasks as plans unless backed by
   `CLOSED` + `*submitted*`/`MERGED`; exclude `experimental/users/kevmoo/` PM-OS
   bookkeeping from impact reports. Keep `~/memory/default/projects/*.md` `<= 25`
-  lines / `<= 2,500 B` (`<= 200` chars/line): Piper/Dolt pointers, `OPEN`/`DRAFT`
-  items prefixed `[YOUR_WORK]`/`[TEAM_CONTRIB]`/`[ECOSYSTEM_REF]`, and gotchas.
+  lines / `<= 2,500 B` (`<= 200` chars/line): Piper/Dolt pointers,
+  `OPEN`/`DRAFT` items prefixed
+  `[YOUR_WORK]`/`[TEAM_CONTRIB]`/`[ECOSYSTEM_REF]`, and gotchas.
 - **Memory Routing (Cross-Harness)**: Harness-private memory is invisible to the
   other agent, so store each fact where both load it: always/never rules here or
   in the owning skill; open work in the task tracker, issue, PR, or branch;
@@ -121,10 +123,16 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
 ## GitHub PRs & Workspace
 
 - **Target-Repo Orientation (Pre-Edit)**: In any repo/worktree outside the
-  startup directory, run `kscripts gh-orient --dir <root> [-p <paths>]` (or
-  read `<root>/{AGENTS.md,CLAUDE.md,GEMINI.md,.gemini/styleguide.md,.agents/*}`)
+  startup directory, run `kscripts gh-orient --dir <root> [-p <paths>]` (or read
+  `<root>/{AGENTS.md,CLAUDE.md,GEMINI.md,.gemini/styleguide.md,.agents/*}`)
   **before editing code or prose**. On doc PRs in repos with a styleguide or
   prose skill, run a read-only subagent pass against those rules pre-approval.
+- **Upstream PR/CL Gates (`Ring 4A/4B`)**: Search open upstream issues and
+  PRs/CLs before designing _and_ before rebasing; flag diffs `> 300` LOC or
+  non-bugfix perf/refactor tests `> 3x` prod LOC (`> 150` test LOC). Include
+  cumulative `Prod/Test LOC` and a "Have you reviewed the diff?" check in
+  pre-send `ask_question`; never claim "line-by-line verified" on a partial
+  read.
 - **Pre-PR CI Parity (`pr-check`) & Push Hygiene**: Run `kscripts pr-check`
   before `gh pr create` in `~/github/kevmoo/*` (`gh pr create -f` on 1-commit
   branches: imperative subject `<=70 chars`, bulleted body, `Fixes #123`).
