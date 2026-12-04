@@ -59,6 +59,16 @@
       "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
       "updatedAt": "2026-09-19T23:34:39.724Z"
     },
+    "flutter-web-audit": {
+      "commit": "114252327fa3851090be655abfbc5cd5238185bb",
+      "installedAt": "2026-12-04T03:13:57.329Z",
+      "skillFolderHash": "9eec5b7a8c224213f3137253799e0edd091d3190",
+      "skillPath": "skills/flutter-web-audit/SKILL.md",
+      "source": "kevmoo/flutter_web_audit",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/kevmoo/flutter_web_audit.git",
+      "updatedAt": "2026-12-04T03:13:57.329Z"
+    },
     "gerrit-stacked-cls": {
       "installedAt": "2026-06-05T01:21:48.061Z",
       "skillFolderHash": "783bde360705a4e8ef192279b771dac811ecd4f9",
