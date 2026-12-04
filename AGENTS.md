@@ -58,16 +58,13 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   and `git diff --name-status`. Pass multi-line or backtick text
   (`git commit -F -`, `gh pr create --body-file -`) via `<< 'EOF'`, never
   `"..."`.
-- **Waiting & Kill-Before-Pivot (3-Tier)**:
-  1. **Wait**: End turn with **zero** tool calls
-     (`NotificationTimeoutSeconds: 300`); no `sleep` loops or
-     `manage_task(status)` polls.
-  2. **Pivot**: Call `manage_task(Action: "kill", TaskId: "<id>")` (`TaskStop`)
-     before pivoting; never bound `grep`/`find` with `| head -n N`.
-  3. **Daemons/Kill**: Start servers with `IsDaemon: true`
-     (`run_in_background: true`, never `nohup ... & disown`). Verify PID/CWD
-     (`lsof -ti :<PORT>`, `lsof -a -d cwd -p <PID>`) before `kill <PID>`, or
-     `pkill -f "[/]full/path/..."` (never unscoped `pkill`/`killall`).
+- **Waiting & Kill-Before-Pivot**: Wait by ending the turn with **zero** tool
+  calls (`NotificationTimeoutSeconds: 300`); no `sleep` loops or
+  `manage_task(status)` polls. Before pivoting, kill a still-running task
+  (`manage_task(Action: "kill", TaskId: "<id>")` / `TaskStop`). Start servers
+  with `IsDaemon: true` (`run_in_background: true`), and scope kills to a
+  verified PID or `pkill -f "[/]full/path/..."`. Never bound `grep`/`find` with
+  `| head -n N`.
 
 ## Engineering Discipline
 
@@ -133,40 +130,13 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   cumulative `Prod/Test LOC` and a "Have you reviewed the diff?" check in
   pre-send `ask_question`; never claim "line-by-line verified" on a partial
   read.
-- **Pre-PR CI Parity (`pr-check`) & Push Hygiene**: Run `kscripts pr-check`
-  before `gh pr create` in `~/github/kevmoo/*` (`gh pr create -f` on 1-commit
-  branches: imperative subject `<=70 chars`, bulleted body, `Fixes #123`).
-  Preserve upstream `.github/PULL_REQUEST_TEMPLATE.md` checklists verbatim, show
-  a `<= 50`-line pre-flight summary before PR/CL creation, and run `dart format`
-  before `--no-verify` commits. If a push dismisses an `APPROVED` review, check
-  `gh pr view --json reviewDecision,latestReviews,reviewRequests` and offer
-  `kscripts pr-triage re-request <login>`.
+- **Pre-PR & Push Hygiene**: Read `gh-post` before `gh pr create`
+  (`kscripts pr-check` in `~/github/kevmoo/*`; `gh pr create -f` on 1-commit
+  branches: imperative subject `<=70 chars`, bulleted body, `Fixes #123`) and
+  `pr-triage` after pushing to a reviewed PR.
 - **Outbound Artifacts (issues, PRs, CLs, bugs, chat, email)**: Write for the
-  reader's next decision, not for the record of your work.
-
-  <!-- SPOT_DEF: workflow-outbound-five-principles -->
-  1. **Lead with the decision.** Line 1 states the defect, ask, or change.
-     Discovery history and process narrative go last or in a collapsed block.
-  2. **Budget words by reader count.** Title: hundreds of readers, search key +
-     decision signal, `<= 70` chars. First 3 lines: tens, enough to triage or
-     review. Body: one reader, repro + evidence + permalinks.
-  3. **Report the delta, not the tour.** Open with what is wrong or what
-     changes. The owner already knows how their code works today, so a
-     "currently, X does Y" opener is cut; a visitor gets one orienting line +
-     permalink.
-  4. **Fill a slot only if it changes a decision.** Delete empty template
-     sections, headers over single paragraphs, and parenthetical asides. One
-     audience and one owner per artifact.
-  5. **Anchor, verify, then cold-read.** In issues/bugs, every claim carries a
-     permalink and repro/verification steps. In PRs and code reviews, never
-     narrate the diff file-by-file or recite routine CI checks (`dart analyze`/
-     `dart test`)—state only the intent/why, non-obvious callouts or breaking
-     changes, `Fixes #N`, and non-CI verification (e.g. benchmarks or manual UI
-     checks). Traces go in `<details>` or issue attachments. Run `/cold-read` on
-     the publish form and fix anything the reader cannot decide from the first 3
-     lines.
-
-  <!-- END_SPOT_DEF: workflow-outbound-five-principles -->
+  reader's next decision, not for the record of your work; apply the Five
+  Principles in `gh-post` / `cold-read` before posting.
   - Mechanics: `# <Proposed Title>` on line 1; inline review comments `<= 50`
     words; `@mentions` only when named by the user. PR bodies describe the
     merged end state; open questions go in a follow-up comment, and only a known
@@ -183,8 +153,3 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   at `~/github/dart-sdk/core/main/sdk/`). On `.dart_tool` `errno = 2`, use
   `dart pub get --no-precompile`, `dart test -c source`, `dart <script.dart>`.
   Dotfiles: `~/.dotfiles` (`dot`, `personal-dotfiles/SKILL.md`).
-- **Cross-Machine Relay (`Cloudtop` · `Darwin Pro` · `Bluefin-DX`)**:
-  Corp-Private (`$AGENT_RELAY_CORP_REPO` via `$GH_ENTERPRISE_BIN` at
-  `$AGENT_RELAY_CORP_DIR`) for internal paths/shortlinks; Public-Safe
-  (`kevmoo/agent-relay` via `gh` at `~/github/kevmoo/agent-relay`) for OSS or
-  dotfiles (`--body-file -` and `drops/<YYYY-MM-DD>-<slug>/`).
