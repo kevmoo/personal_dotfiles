@@ -69,6 +69,23 @@ class ScheduleCheckTest(unittest.TestCase):
     })
     self.assertFalse(allowed)
 
+  def test_blocks_timer_described_as_ci_status(self):
+    for prompt in (
+        "Check pubviz#199 CI status.",
+        "Check if PR 598 CI checks are 100% green.",
+    ):
+      with self.subTest(prompt=prompt):
+        self.assertFalse(
+            guard._check_schedule({"DurationSeconds": 120, "Prompt": prompt})[0]
+        )
+
+  def test_allows_local_build_wait_that_mentions_checks(self):
+    allowed, _ = guard._check_schedule({
+        "DurationSeconds": 60,
+        "Prompt": "Check if local whitefly --prod server finished building.",
+    })
+    self.assertTrue(allowed)
+
   def test_allows_recurring_cron_schedule(self):
     allowed, _ = guard._check_schedule({
         "CronExpression": "*/15 * * * *",

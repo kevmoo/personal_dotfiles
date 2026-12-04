@@ -18,7 +18,7 @@ across Linux and macOS:
 4. Blocks `ask_question` prompts or options that reference report/artifact `.md`
    files without a `[filename.md](file:///...)` link or PR/CL handles without an
    `[#N](https://...)` link.
-5. Blocks one-shot `schedule` timers whose prompt polls GitHub PR checks,
+5. Blocks one-shot `schedule` timers whose prompt polls PR or CI status,
    redirecting to a background PR watcher plus a zero-tool yield. Recurring
    `CronExpression` schedules and other timers pass through.
 """
@@ -695,9 +695,11 @@ def _check_ask_question(args: dict) -> tuple[bool, str]:
   return True, ""
 
 
-# One-shot timers that wake the agent just to re-run a PR status command.
+# One-shot timers that wake the agent just to re-check PR status: either the
+# command it plans to run, or the common free-text phrasing ("CI status").
 _SCHEDULE_PR_POLL_RE = re.compile(
     r"\bg?gh\s+pr\s+(?:checks|view)\b|\bstatusCheckRollup\b"
+    r"|\bCI\s+(?:status|checks?)\b"
 )
 
 
