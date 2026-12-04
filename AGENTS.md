@@ -62,9 +62,9 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   calls (`NotificationTimeoutSeconds: 300`); no `sleep` loops or
   `manage_task(status)` polls. Before pivoting, kill a still-running task
   (`manage_task(Action: "kill", TaskId: "<id>")` / `TaskStop`). Start servers
-  with `IsDaemon: true` (`run_in_background: true`), and scope kills to a
-  verified PID or `pkill -f "[/]full/path/..."`. Never bound `grep`/`find` with
-  `| head -n N`.
+  with `IsDaemon: true` (`run_in_background: true`, never `nohup ... &`), and
+  scope kills to a verified PID or `pkill -f "[/]full/path/..."`. Never bound
+  `grep`/`find` with `| head -n N`.
 
 ## Engineering Discipline
 

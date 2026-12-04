@@ -10,6 +10,14 @@ set -euo pipefail
 readonly max_bytes=10500
 readonly file='AGENTS.md'
 
+# This hook is registered in the global git config, so it runs in every
+# repository. Only the dotfiles repository owns the always-on AGENTS.md.
+origin=$(git remote get-url origin 2>/dev/null || true)
+case "${origin%.git}" in
+  */personal_dotfiles | *:personal_dotfiles) ;;
+  *) exit 0 ;;
+esac
+
 # Git normally executes pre-commit hooks from the root of the repository.
 # However, this explicitly ensures the CWD is the repo root.
 cd "$(git rev-parse --show-toplevel)"
