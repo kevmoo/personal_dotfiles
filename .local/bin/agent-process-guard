@@ -18,6 +18,9 @@ across Linux and macOS:
 4. Blocks `ask_question` prompts or options that reference report/artifact `.md`
    files without a `[filename.md](file:///...)` link or PR/CL handles without an
    `[#N](https://...)` link.
+5. Blocks one-shot `schedule` timers whose prompt polls GitHub PR checks,
+   redirecting to a background PR watcher plus a zero-tool yield. Recurring
+   `CronExpression` schedules and other timers pass through.
 """
 
 import json
@@ -692,6 +695,35 @@ def _check_ask_question(args: dict) -> tuple[bool, str]:
   return True, ""
 
 
+# One-shot timers that wake the agent just to re-run a PR status command.
+_SCHEDULE_PR_POLL_RE = re.compile(
+    r"\bg?gh\s+pr\s+(?:checks|view)\b|\bstatusCheckRollup\b"
+)
+
+
+def _check_schedule(args: dict) -> tuple[bool, str]:
+  if args.get("CronExpression") or args.get("cronExpression"):
+    return True, ""
+  prompt = args.get("Prompt") or args.get("prompt")
+  if not isinstance(prompt, str):
+    return True, ""
+  match = _SCHEDULE_PR_POLL_RE.search(prompt)
+  if not match:
+    return True, ""
+  return (
+      False,
+      (
+          f"🛑 Blocked `schedule` timer that polls PR status (`{match.group(0)}`"
+          " in `Prompt`). Each timer wakeup costs a full turn.\nWatch the PR"
+          " in the background instead and end the turn with zero tool calls:\n"
+          "  `run_command`: `async-watch pr <N> [--repo HOST/OWNER/REPO]` with"
+          " `WaitMsBeforeAsync: 500` and `NotificationTimeoutSeconds: 600`\n"
+          "The watcher notifies you when checks resolve or the PR merges (see"
+          " the `async-waiting` skill for its path and flags)."
+      ),
+  )
+
+
 def _emit_response(
     harness: str,
     allowed: bool,
@@ -755,6 +787,7 @@ def main() -> None:
         "manage_task",
         "invoke_subagent",
         "ask_question",
+        "schedule",
     ):
       harness = "default"
     elif tool_name == "Bash" or event_name == "PreToolUse":
@@ -773,6 +806,8 @@ def main() -> None:
       allowed, reason, overwrite = _check_invoke_subagent(args)
     elif tool_name == "ask_question":
       allowed, reason = _check_ask_question(args)
+    elif tool_name == "schedule":
+      allowed, reason = _check_schedule(args)
     else:
       allowed, reason = True, ""
 
