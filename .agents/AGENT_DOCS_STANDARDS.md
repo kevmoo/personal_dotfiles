@@ -118,3 +118,31 @@ Authoritative standards for authoring and maintaining `SKILL.md`, `AGENTS.md`,
   internal `lib/src/` refactors, isolated tests, and docs.
 
 <!-- END_SPOT_DEF: workflow-3d-paranoia-tiers -->
+
+## 6. Outbound Artifacts: The Five Principles
+
+Write for the reader's next decision, not for the record of your work.
+
+<!-- SPOT_DEF: workflow-outbound-five-principles -->
+
+1. **Lead with the decision.** Line 1 states the defect, ask, or change.
+   Discovery history and process narrative go last or in a collapsed block.
+2. **Budget words by reader count.** Title: hundreds of readers, search key +
+   decision signal, `<= 70` chars. First 3 lines: tens, enough to triage or
+   review. Body: one reader, repro + evidence + permalinks.
+3. **Report the delta, not the tour.** Open with what is wrong or what changes.
+   The owner already knows how their code works today, so a "currently, X does
+   Y" opener is cut; a visitor gets one orienting line + permalink.
+4. **Fill a slot only if it changes a decision.** Delete empty template
+   sections, headers over single paragraphs, and parenthetical asides. One
+   audience and one owner per artifact.
+5. **Anchor, verify, then cold-read.** In issues/bugs, every claim carries a
+   permalink and repro/verification steps. In PRs and code reviews, never
+   narrate the diff file-by-file or recite routine CI checks (`dart analyze`/
+   `dart test`)—state only the intent/why, non-obvious callouts or breaking
+   changes, `Fixes #N`, and non-CI verification (e.g. benchmarks or manual UI
+   checks). Traces go in `<details>` or issue attachments. Run `/cold-read` on
+   the publish form and fix anything the reader cannot decide from the first 3
+   lines.
+
+<!-- END_SPOT_DEF: workflow-outbound-five-principles -->

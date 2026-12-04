@@ -77,3 +77,13 @@ jobs:
           done
           echo "Checking ${#scripts[@]} shell scripts..."
           shellcheck "${scripts[@]}"
+
+  agents-md-budget:
+    name: AGENTS.md budget
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Check AGENTS.md size
+        run: .config/git/hooks/agents_md_budget_pre_commit.sh
