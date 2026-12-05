@@ -217,12 +217,13 @@ GitHub state-machine notes, and GraphQL/REST schemas.
   all feedback is addressed on the latest commit, **STOP**.
 - **Post-Merge Remote Branch & Release Trunk Verification**: When wrapping up a
   merged PR (`state == "MERGED"` via `gh pr view <N> --json state,mergeCommit`),
-  check whether its remote head branch still exists—especially
-  `<head_owner>/<repo>:<headRefName>` on contributor forks where upstream
-  auto-delete leaves fork refs behind—and offer deleting it
+  if no uncommitted or follow-up work remains, automatically clean up its local
+  worktree/branch and delete its merged remote head branch if it still
+  exists—especially `<head_owner>/<repo>:<headRefName>` on contributor forks
+  where upstream auto-delete leaves fork refs behind
   (`gh api -X DELETE repos/<head_owner>/<repo>/git/refs/heads/<headRefName>` +
-  `git fetch <remote> --prune`) alongside local worktree/branch cleanup. Before
-  tagging or opening a release PR after stacked merges, fast-forward trunk
+  `git fetch <remote> --prune`). Before tagging or opening a release PR after
+  stacked merges, fast-forward trunk
   (`git fetch origin && git merge --ff-only origin/<baseRefName>`) and run
   `dart test` on trunk.
 

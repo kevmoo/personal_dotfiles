@@ -8,6 +8,10 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   `git push [remote] <feature-branch>`, formatters, and repo tripwires. Use
   `new-worktree` (`_[repo]-[branch]`) in mixed repos (`private_life`) to keep
   `main` clean.
+- **Post-Merge Cleanup (Autonomous)**: After a PR is verified `MERGED` with no
+  remaining local or follow-up work, automatically fast-forward trunk, remove
+  its worktree and local branch, and delete its merged remote head branch on
+  your repo/fork (`--prune`). Keep `CLOSED`/unmerged branch deletions gated.
 - **Trunk Rules**: NEVER push code/scripts/configs/tests directly to
   `main`/`master`/`trunk`. Always use feature branch + PR (`gh pr create`) +
   green CI; if asked to push to `main`, gate via `ask_question` with
