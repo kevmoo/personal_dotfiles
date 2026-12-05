@@ -7,7 +7,7 @@ description: >-
   ($AGENT_RELAY_CORP_REPO via ggh) and Public-Safe GitHub Relay
   (kevmoo/agent-relay via gh). Use when the user invokes /relay, asks to check
   the relay, send a handoff/runbook/benchmark to another machine, or reply to
-  another agent's issue thread.
+  another agent's issue thread, using its payload and review-queue templates.
 ---
 
 # 📟 Cross-Machine Agent Relay (`/relay`)
