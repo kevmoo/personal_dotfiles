@@ -190,16 +190,6 @@
       "sourceUrl": "https://github.com/kevmoo/scripts.dart.git",
       "updatedAt": "2026-09-22T23:18:55.710Z"
     },
-    "sem-cli": {
-      "commit": "734af2e36a39512d02673b673a0c42e5872647dd",
-      "installedAt": "2026-09-07T00:11:12.877Z",
-      "skillFolderHash": "dff04f3d1c95bd2ec8d798720a9f7f718e60fdca",
-      "skillPath": "skills/sem-cli/SKILL.md",
-      "source": "kevmoo/kevmoo_skills",
-      "sourceType": "github",
-      "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
-      "updatedAt": "2026-09-07T00:11:12.877Z"
-    },
     "sharpen-later": {
       "installedAt": "2026-10-02T00:52:09.268Z",
       "skillFolderHash": "9b0c9ceedc75e17fb1cb63f3a9afb008c2911d14",

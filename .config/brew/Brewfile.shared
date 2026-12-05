@@ -18,7 +18,6 @@ brew "mise"          # Universal tool manager (replaces volta)
 brew "starship"     # Customizable prompt for any shell
 brew "zsh-autosuggestions"
 brew "zsh-syntax-highlighting"
-brew "sem-cli"
 brew "lazygit"
 
 # Newly added shared tools
