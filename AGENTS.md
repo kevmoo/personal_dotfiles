@@ -18,7 +18,8 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
     Code, `permissions.ask` covers `gh` writes unless outside user's request).
   - **Merge-on-Green (`github.com/kevmoo/*` Only)**: Prompt to merge on green CI
     ONLY in `github.com/kevmoo/*`; leave `dart-lang/*`, `flutter/*`, `google/*`
-    PRs open for peer review unless maintainer-approved or asked.
+    PRs open for peer review unless maintainer-approved or asked. After a
+    merge, remove that PR's clean worktree and branches without asking.
   - **Relay Consent (`kevmoo/agent-relay` only)**: Gate _once_ per thread via
     `ask_question` (comments, `ACK`/`HANDOFF`/`DONE`, `drops/` commits);
     re-prompt on `State: BLOCKED`, new threads, or external actions.

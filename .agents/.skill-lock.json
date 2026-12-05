@@ -69,9 +69,9 @@
       "updatedAt": "2026-06-05T01:21:48.061Z"
     },
     "gh-post": {
-      "commit": "91c42b0da0765e30213fd8a669b9de293ccea624",
+      "commit": "f20a6d07b591b95fa38fc2c6025b44188323c985",
       "installedAt": "2026-09-23T23:36:39.381Z",
-      "skillFolderHash": "a5d8b39c46ef1a37867984788215c333dd3681e3",
+      "skillFolderHash": "152655c53e58e041f7b878f476b2bc8df9d467e0",
       "skillPath": "skills/gh-post/SKILL.md",
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
@@ -124,8 +124,9 @@
       "updatedAt": "2026-08-03T20:47:42.350Z"
     },
     "pr-cleanup": {
+      "commit": "f20a6d07b591b95fa38fc2c6025b44188323c985",
       "installedAt": "2026-09-22T23:18:55.708Z",
-      "skillFolderHash": "e63b522711bc2fc6de94cbe29f7865d14c58cad0",
+      "skillFolderHash": "0d98fc170837b331b5c0e6bde016b51e92d7e6c0",
       "skillPath": "skills/pr-cleanup/SKILL.md",
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
@@ -133,9 +134,9 @@
       "updatedAt": "2026-09-22T23:18:55.708Z"
     },
     "pr-review": {
-      "commit": "e815061cdacef211aa8d38d63744b29f0c612fe6",
+      "commit": "12e4cedb65ac4808d7d9fcb002a8a5b20e96f3c6",
       "installedAt": "2026-09-23T23:36:37.331Z",
-      "skillFolderHash": "b4a8dd6d2a83b1befce1cdfeab9d5227082dbf8d",
+      "skillFolderHash": "e6bfe18273fb8d78c449be1448bf57c6dd241bfe",
       "skillPath": "skills/pr-review/SKILL.md",
       "source": "kevmoo/kevmoo_skills",
       "sourceType": "github",
@@ -143,9 +144,9 @@
       "updatedAt": "2026-09-23T23:36:37.331Z"
     },
     "pr-triage": {
-      "commit": "fd07e6ae83f32c5ed398bec94201d4349d02686a",
+      "commit": "f20a6d07b591b95fa38fc2c6025b44188323c985",
       "installedAt": "2026-09-23T23:36:39.383Z",
-      "skillFolderHash": "d476be4436ee1d855e1033440922bca472458ed9",
+      "skillFolderHash": "88152acebfedae041e2153daac79b1b698774b51",
       "skillPath": "skills/pr-triage/SKILL.md",
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",

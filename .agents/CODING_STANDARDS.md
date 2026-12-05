@@ -1,5 +1,10 @@
 # Coding Standards
 
+These standards apply in full to `kevmoo/*` repositories. In other
+organizations' repositories, follow that repository's own conventions and CI,
+and leave code alone that only fails thresholds defined here (complexity,
+helper extraction, test style) and not enforced there.
+
 ## Published Package `-wip` Bumps & Releases (`pubspec.yaml` & `CHANGELOG.md`)
 
 1. Whenever modifying _any_ file (`lib/`, `bin/`, `test/`, `tool/`, `README.md`,
