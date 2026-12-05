@@ -137,8 +137,6 @@
 !.agents/skills/relay/**
 !.agents/skills/repo-align/
 !.agents/skills/repo-align/**
-!.agents/skills/sem-cli/
-!.agents/skills/sem-cli/**
 !.agents/skills/sharpen-later/
 !.agents/skills/sharpen-later/**
 !.agents/skills/sharpen-saw/
