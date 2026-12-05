@@ -1,6 +1,7 @@
 # Cross-Machine Agent Relay Payload & Harness Templates
 
-Reference templates and command patterns for `/relay` (`~/.agents/skills/relay/SKILL.md`).
+Reference templates and command patterns for `/relay`
+([SKILL.md](../SKILL.md)).
 
 ## 1. Handoff / Reply Header & Body Submission (`relay-whoami --header`)
 
