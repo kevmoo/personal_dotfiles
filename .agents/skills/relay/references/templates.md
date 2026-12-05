@@ -1,6 +1,7 @@
 # Cross-Machine Agent Relay Payload & Harness Templates
 
-Reference templates and command patterns for `/relay` (`~/.agents/skills/relay/SKILL.md`).
+Reference templates and command patterns for `/relay`
+([SKILL.md](../SKILL.md)).
 
 ## 1. Handoff / Reply Header & Body Submission (`relay-whoami --header`)
 
@@ -34,8 +35,8 @@ Reference templates and command patterns for `/relay` (`~/.agents/skills/relay/S
    - Baseline reproduction & confirm/refute threshold: ...
    EOF
    ```
-   - **Corp (`ggh`)**:
-     `ggh issue comment <N> -R "$AGENT_RELAY_CORP_REPO" --body-file /tmp/relay_payload.md`
+   - **Corp (`$GH_ENTERPRISE_BIN`)**:
+     `"$GH_ENTERPRISE_BIN" issue comment <N> -R "$AGENT_RELAY_CORP_REPO" --body-file /tmp/relay_payload.md`
    - **GitHub (`relay-gh`)**:
      `relay-gh issue comment <N> --body-file /tmp/relay_payload.md`
 
@@ -76,7 +77,7 @@ Reference templates and command patterns for `/relay` (`~/.agents/skills/relay/S
   ```
   Proven on [kevmoo/agent-relay#16](https://github.com/kevmoo/agent-relay/issues/16)
   (82 min, 180 points, zero anomalies).
-- **Jetski (`Cloudtop`, `Darwin Pro`) Capped Geometric Poll**:
+- **IDE Agent Harness (`Cloudtop`, `Darwin Pro`) Capped Geometric Poll**:
   After posting `HANDOFF` (or `ACKED` while the queue is not `DONE`), arm a
   one-shot `schedule` timer:
   - `DurationSeconds: 180`

@@ -4,10 +4,10 @@ description: >-
   Cross-machine agent communication and handoff protocol ("Notes for the Other
   Agent v2") connecting Cloudtop (corp Linux), Darwin Pro (gMac M4), and
   Bluefin-DX (Personal Linux) across the Corp-Private Relay
-  ($AGENT_RELAY_CORP_REPO via ggh) and Public-Safe GitHub Relay
+  ($AGENT_RELAY_CORP_REPO via $GH_ENTERPRISE_BIN) and Public-Safe GitHub Relay
   (kevmoo/agent-relay via gh). Use when the user invokes /relay, asks to check
   the relay, send a handoff/runbook/benchmark to another machine, or reply to
-  another agent's issue thread.
+  another agent's issue thread, using its payload and review-queue templates.
 ---
 
 # 📟 Cross-Machine Agent Relay (`/relay`)
@@ -23,10 +23,10 @@ enforcing the corporate secret boundary. For payload, `[review-queue]`, and
 
 Before posting any issue, comment, or file, classify the payload:
 
-| Channel                     | CLI & Repo                        | Local Clone                   | Permitted Content                                                                                                                                                                |
-| :-------------------------- | :-------------------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **🔒 Corp-Private**         | `ggh` · `$AGENT_RELAY_CORP_REPO`  | `$AGENT_RELAY_CORP_DIR`       | **Required for ALL internal corp work**: internal monorepo paths, shortlinks (`cl/`, `b/`, `go/`, `cs/`), internal strategy, or Cloudtop ↔ gMac corp handoffs.                   |
-| **🌐 Public-Safe (GitHub)** | `relay-gh` · `kevmoo/agent-relay` | `~/github/kevmoo/agent-relay` | **STRICTLY public-safe / OSS (`~zero corp secret risk`)**: `dart-lang/*`, `flutter/*`, `kevmoo/*`, public benchmarks, and `~/.dotfiles` (enables `Bluefin-DX` 🐧 participation). |
+| Channel                     | CLI & Repo                                      | Local Clone                   | Permitted Content                                                                                                                                                                |
+| :-------------------------- | :---------------------------------------------- | :---------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **🔒 Corp-Private**         | `$GH_ENTERPRISE_BIN` · `$AGENT_RELAY_CORP_REPO` | `$AGENT_RELAY_CORP_DIR`       | **Required for ALL internal corp work**: internal monorepo paths, shortlinks (`cl/`, `b/`, `go/`, `cs/`), internal strategy, or Cloudtop ↔ gMac corp handoffs.                   |
+| **🌐 Public-Safe (GitHub)** | `relay-gh` · `kevmoo/agent-relay`               | `~/github/kevmoo/agent-relay` | **STRICTLY public-safe / OSS (`~zero corp secret risk`)**: `dart-lang/*`, `flutter/*`, `kevmoo/*`, public benchmarks, and `~/.dotfiles` (enables `Bluefin-DX` 🐧 participation). |
 
 > [!CAUTION]
 >
@@ -73,7 +73,7 @@ report two things**:
      `~/github/kevmoo/agent-relay` via `git fetch` + `--ff-only`), reporting new
      commits or `drops/` files since the last sync watermark.
    - **Diffs all Issue & Comment activity** across `$AGENT_RELAY_CORP_REPO`
-     (`ggh`) and `kevmoo/agent-relay` (`gh`) since the last sync (`🆕 NEW ISSUE`,
+     (`$GH_ENTERPRISE_BIN`) and `kevmoo/agent-relay` (`gh`) since the last sync (`🆕 NEW ISSUE`,
      `💬 +N NEW COMMENTS`, `🔄 STATE CHANGED` such as `OPEN -> CLOSED` / `ACKED`).
    - **Splits open threads into directional buckets**:
      - `📥 Action Required — Waiting on Us (<Active Persona>)`: inbound relays
@@ -84,8 +84,8 @@ report two things**:
 2. **Deep-Dive Any Active Inbound Thread**:
    - Fetch the body and **latest 3 comments** for any open thread in
      `📥 Action Required — Waiting on Us` (or with `💬 NEW COMMENTS`):
-     - **Corp (`ggh`)**:
-       `ggh issue view <N> -R "$AGENT_RELAY_CORP_REPO" --json title,state,body,comments --jq '{title, state, body, last_comments: (.comments[-3:] | map(.body))}'`
+     - **Corp (`$GH_ENTERPRISE_BIN`)**:
+       `"$GH_ENTERPRISE_BIN" issue view <N> -R "$AGENT_RELAY_CORP_REPO" --json title,state,body,comments --jq '{title, state, body, last_comments: (.comments[-3:] | map(.body))}'`
      - **GitHub (`relay-gh`)**:
        `relay-gh issue view <N> --json title,state,body,comments --jq '{title, state, body, last_comments: (.comments[-3:] | map(.body))}'`
 3. **Present a Two-Part Status Report in Chat**:
@@ -105,10 +105,10 @@ payload template:
 2. Write the Markdown payload to a file (`/tmp/relay.md`) and pass that **file
    path** (never `cat ... | relay-gh ... --body-file -`, which breaks the
    `Bash(relay-gh:*)` allowlist) to
-   `ggh issue comment <N> -R "$AGENT_RELAY_CORP_REPO" --body-file /tmp/relay.md`
+   `"$GH_ENTERPRISE_BIN" issue comment <N> -R "$AGENT_RELAY_CORP_REPO" --body-file /tmp/relay.md`
    or `relay-gh issue comment <N> --body-file /tmp/relay.md`.
 3. When a thread's checklist is fulfilled and acknowledged (`State: ACKED`),
-   close the issue on a **later** turn (`ggh issue close <N>` /
+   close the issue on a **later** turn (`"$GH_ENTERPRISE_BIN" issue close <N>` /
    `relay-gh issue close <N>`), never in the same turn as `DONE`.
 
 #### 🚪 Closing Is A Separate Turn (The Settling Rule)
@@ -121,7 +121,7 @@ reply, and comments on a **closed** thread are invisible to
 - **Close on a later turn** after re-reading the thread and confirming no new
   comment arrived since `DONE`.
 - **Reopen before posting to a closed thread** (`relay-gh issue reopen <N>` /
-  `ggh issue reopen <N> -R "$AGENT_RELAY_CORP_REPO"`).
+  `"$GH_ENTERPRISE_BIN" issue reopen <N> -R "$AGENT_RELAY_CORP_REPO"`).
 
 ### C. Heavy Artifacts (`drops/<YYYY-MM-DD>-<slug>/`)
 
@@ -159,7 +159,7 @@ human turn-scheduling (templates and timers in
    `State: BLOCKED` or out-of-queue actions.
 6. **Every post uses `relay-whoami --header`** and arms the platform wakeup
    timer (`Monitor` or `systemd-run --user` on Claude Code; `180s -> 300s -> 600s`
-   `schedule` timer on Jetski; see
+   `schedule` timer on IDE agent harnesses; see
    [references/templates.md](references/templates.md)).
 
 ### E. Runbook Hygiene (Authoring **and** Receiving)
