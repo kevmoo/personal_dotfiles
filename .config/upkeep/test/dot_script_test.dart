@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:checks/checks.dart';
@@ -211,6 +212,73 @@ void main() {
           .equals(FileSystemEntityType.link);
       check(alphaLink.targetSync())
           .equals(p.join(home, '.agents', 'skills', 'alpha'));
+    });
+
+    test('dot pull syncs .agents/mcp_servers.json into Gemini and Claude configs while preserving local state', () async {
+      await publishFile(
+        '.agents/mcp_servers.json',
+        jsonEncode({
+          'mcpServers': {
+            'cloudflare': {
+              'type': 'http',
+              'url': 'https://mcp.cloudflare.com/mcp',
+            },
+            'wynette-local': {
+              'type': 'http',
+              'url': 'http://127.0.0.1:8081/mcp',
+            },
+          },
+        }),
+      );
+      File(p.join(home, '.gemini', 'config', 'mcp_config.json'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          jsonEncode({
+            'mcpServers': {
+              'corp-only': {'serverUrl': 'https://corp.internal/mcp'},
+              'wynette-local': {
+                'disabled': true,
+                'serverUrl': 'http://127.0.0.1:8081/mcp',
+              },
+            },
+          }),
+        );
+      File(p.join(home, '.claude.json')).writeAsStringSync(
+        jsonEncode({
+          'numStartups': 42,
+          'mcpServers': {
+            'local-only': {'type': 'http', 'url': 'http://localhost:9999/mcp'},
+          },
+        }),
+      );
+
+      final pullRes = await runDot(['pull']);
+      check(pullRes.exitCode, because: '${pullRes.stderr}').equals(0);
+
+      final gemini = jsonDecode(
+        File(p.join(home, '.gemini', 'config', 'mcp_config.json'))
+            .readAsStringSync(),
+      ) as Map<String, Object?>;
+      final geminiServers = gemini['mcpServers'] as Map<String, Object?>;
+      check(geminiServers).deepEquals({
+        'cloudflare': {'serverUrl': 'https://mcp.cloudflare.com/mcp'},
+        'wynette-local': {
+          'disabled': true,
+          'serverUrl': 'http://127.0.0.1:8081/mcp',
+        },
+        'corp-only': {'serverUrl': 'https://corp.internal/mcp'},
+      });
+
+      final claude = jsonDecode(
+        File(p.join(home, '.claude.json')).readAsStringSync(),
+      ) as Map<String, Object?>;
+      check(claude['numStartups']).equals(42);
+      final claudeServers = claude['mcpServers'] as Map<String, Object?>;
+      check(claudeServers).deepEquals({
+        'cloudflare': {'type': 'http', 'url': 'https://mcp.cloudflare.com/mcp'},
+        'wynette-local': {'type': 'http', 'url': 'http://127.0.0.1:8081/mcp'},
+        'local-only': {'type': 'http', 'url': 'http://localhost:9999/mcp'},
+      });
     });
   });
 }
