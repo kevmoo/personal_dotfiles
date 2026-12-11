@@ -21,7 +21,7 @@ builds only when the previous tier leaves an open question.
 Install once if `flutter_web_audit` is not already on `PATH`:
 
 ```sh
-dart install 'flutter_web_audit@{git: https://github.com/kevmoo/flutter_web_audit}'
+dart install 'flutter_web_audit@{git: {url: https://github.com/kevmoo/flutter_web_tools, path: pkgs/flutter_web_audit}}'
 ```
 
 Run Tier 0 before launching any browser or spawning subagents:
@@ -95,14 +95,42 @@ foreground/background text contrast (WCAG 1.4.3) is in scope.
 Run only when local Flutter source is available, triggering only the sub-pass
 indicated by Tier 0 or Tier 1 findings:
 
-- **Bundle size attribution**: run
+- **Static bundle size attribution**: run
   `flutter build web --wasm --source-maps --no-strip-wasm` and inspect output in
   Dart DevTools App Size.
+- **Post-compile WasmGC zero-hit coverage walk (`wasm_walk`)**: trigger when
+  Tier 0 shows unexplained `Code`-section size—either `SZ-01`
+  (`largeMainWasmPayload`) fires or `wasm_inspection.section_bytes.Code`
+  dominates decoded `main.dart.wasm` (`>= 60%` or `> 2 MiB` decoded) and
+  string/data findings (`WI-04`–`WI-08`) do not explain the excess. Source-level
+  coverage probes distort TFA/Binaryen tree shaking; use
+  [wasm_walk](https://github.com/kevmoo/flutter_web_tools/tree/main/pkgs/wasm_walk)
+  post-compile instead:
+
+  ```sh
+  dart install 'wasm_walk@{git: {url: https://github.com/kevmoo/flutter_web_tools, path: pkgs/wasm_walk}}'
+  flutter build web --wasm --source-maps --no-strip-wasm
+  wasm_walk instrument \
+    --input build/web/main.dart.wasm \
+    --output build/web_walk/main.dart.wasm \
+    --manifest build/web_walk/probe_manifest.json
+  wasm_walk serve --dir build/web_walk --port 8080 --snapshot-dir build/web_walk/snaps
+  wasm_walk report \
+    --manifest build/web_walk/probe_manifest.json \
+    --snapshot build/web_walk/snaps/boot.bin \
+    --out-dir build/web_walk/treemaps
+  ```
+
 - **Assets & build hooks**: subset or defer fonts, compress images/SVGs, or
   lazy-load heavy grammars/locales flagged by `wasm_inspection` or `font_audit`.
-- **CPU & frame profiling**: use
-  [flutter_web_perf](https://github.com/kevmoo/flutter_web_perf) for V8 CPU
-  profiles and Perfetto trace analysis.
+- **CPU & frame profiling (`flutter_web_perf`)**: use
+  [flutter_web_perf](https://github.com/kevmoo/flutter_web_tools/tree/main/pkgs/flutter_web_perf)
+  for `--no-strip-wasm` V8 CPU profiles, Perfetto trace analysis, and WAT
+  disassembly:
+
+  ```sh
+  dart install 'flutter_web_perf@{git: {url: https://github.com/kevmoo/flutter_web_tools, path: pkgs/flutter_web_perf}}'
+  ```
 
 ## Tier 3: Owner-Split Synthesis
 
