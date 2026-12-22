@@ -35,7 +35,9 @@ class UpdateCommand extends Command<int> {
       ..addFlag(
         'cleanup',
         negatable: false,
-        help: 'Cleanup unmanaged packages during Brewfile sync',
+        help:
+            'Cleanup unmanaged Brewfile packages and dormant gitignored '
+            'repo node_modules (js_hygiene)',
       );
   }
 

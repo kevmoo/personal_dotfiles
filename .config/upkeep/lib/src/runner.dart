@@ -11,6 +11,7 @@ class UpkeepRunner {
             BrewUpkeeper(),
             BrewfileUpkeeper(),
             MiseUpkeeper(),
+            JsHygieneUpkeeper(),
             // Refresh `dart install` binaries before pulling dotfiles: the
             // dotfiles tree ships `_kscripts_shim` symlinks that dispatch to
             // `kscripts <subcommand>`, so landing a new shim ahead of the
@@ -66,6 +67,10 @@ class UpkeepRunner {
     for (final u in selected) {
       final res = switch (u) {
         final BrewfileUpkeeper b => await b.update(
+          verbose: verbose,
+          cleanup: cleanup,
+        ),
+        final JsHygieneUpkeeper j => await j.update(
           verbose: verbose,
           cleanup: cleanup,
         ),

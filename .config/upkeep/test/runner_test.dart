@@ -175,6 +175,46 @@ void main() {
         ['npx', 'skills', 'update', '-g', '-y'],
       ]);
     });
+
+    test('Runner forwards cleanup flag to JsHygieneUpkeeper', () async {
+      final tempHome = await Directory.systemTemp.createTemp('runner_js_test_');
+      addTearDown(() => tempHome.delete(recursive: true));
+
+      final repoDir = Directory('${tempHome.path}/github/dormant')
+        ..createSync(recursive: true);
+      final init = await Process.run('git', [
+        'init',
+        '-q',
+      ], workingDirectory: repoDir.path);
+      check(init.exitCode).equals(0);
+      File('${repoDir.path}/.gitignore').writeAsStringSync('node_modules/\n');
+      File('${repoDir.path}/package.json').writeAsStringSync('{}');
+      final nmDir = Directory('${repoDir.path}/node_modules')..createSync();
+      final old = DateTime.now().subtract(const Duration(days: 90));
+      String two(int n) => n.toString().padLeft(2, '0');
+      final stamp =
+          '${old.year}${two(old.month)}${two(old.day)}${two(old.hour)}${two(old.minute)}';
+      await Process.run('touch', ['-t', stamp, nmDir.path]);
+
+      final js = JsHygieneUpkeeper(
+        homeDirOverride: () => tempHome.path,
+        processRunner: (exe, args) async {
+          if (exe == 'which') return ProcessResult(0, 0, '/usr/bin/node\n', '');
+          return Process.run(exe, args);
+        },
+      );
+      final runner = UpkeepRunner(upkeepers: [js]);
+
+      final withoutCleanup = await runner.updateSelected(['js_hygiene']);
+      check(withoutCleanup.single.success).isFalse;
+      check(nmDir.existsSync()).isTrue;
+
+      final withCleanup = await runner.updateSelected([
+        'js_hygiene',
+      ], cleanup: true);
+      check(withCleanup.single.success).isTrue;
+      check(nmDir.existsSync()).isFalse;
+    });
   });
 
   group('UpkeepRunner default registry order', () {
