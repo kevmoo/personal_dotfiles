@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 
@@ -192,14 +193,11 @@ class JsHygieneUpkeeper implements Upkeeper {
       aubeVirtualStore,
       now.subtract(aubeMaxAge),
     );
-    final staleAubeDirs =
-        candidateAubeDirs.isNotEmpty &&
-            !_hasSymlinksTargeting(
-              _miseNpmToolDirs(home),
-              aubeVirtualStore.path,
-            )
-        ? candidateAubeDirs
-        : const <Directory>[];
+    final staleAubeDirs = _filterUnreachableAubeDirs(
+      candidateAubeDirs,
+      _miseNpmToolDirs(home),
+      aubeVirtualStore,
+    );
 
     final danglingMiseNpmLinks = _findDanglingMiseNpmLinks(home);
 
@@ -390,26 +388,96 @@ List<Directory> _findAgedSubdirs(Directory parent, DateTime cutoff) {
   return aged;
 }
 
-bool _hasSymlinksTargeting(List<Directory> toolDirs, String targetRoot) {
-  final normalizedRoot = p.normalize(targetRoot);
-  for (final toolDir in toolDirs) {
-    if (!toolDir.existsSync()) continue;
-    for (final entity in toolDir.listSync(
-      recursive: true,
-      followLinks: false,
-    )) {
-      if (entity is! Link) continue;
-      final target = entity.targetSync();
-      final resolved = p.isAbsolute(target)
-          ? p.normalize(target)
-          : p.normalize(p.join(entity.parent.path, target));
-      if (p.equals(resolved, normalizedRoot) ||
-          p.isWithin(normalizedRoot, resolved)) {
-        return true;
+List<Directory> _filterUnreachableAubeDirs(
+  List<Directory> candidates,
+  List<Directory> toolDirs,
+  Directory virtualStore,
+) {
+  if (candidates.isEmpty) return const [];
+  final reachable = _reachableAubeEntries(toolDirs, virtualStore);
+  if (reachable == null) return const [];
+  return [
+    for (final dir in candidates)
+      if (!reachable.contains(p.basename(dir.path))) dir,
+  ];
+}
+
+/// Computes the set of top-level entry names in [virtualStore] reachable via
+/// symlinks from [toolDirs] (following transitive symlinks inside reached
+/// virtual-store entries). Returns `null` if a symlink points directly at
+/// [virtualStore] itself so callers skip pruning conservatively.
+Set<String>? _reachableAubeEntries(
+  List<Directory> toolDirs,
+  Directory virtualStore,
+) {
+  final normalizedRoot = p.normalize(virtualStore.path);
+  final roots = <String>{
+    normalizedRoot,
+    if (virtualStore.existsSync())
+      p.normalize(virtualStore.resolveSymbolicLinksSync()),
+  };
+
+  final visited = <String>{};
+  final pendingDirs = Queue<Directory>.of(toolDirs);
+
+  while (pendingDirs.isNotEmpty) {
+    final targets = _collectAubeTargetsIn(pendingDirs.removeFirst(), roots);
+    if (targets == null) return null;
+    for (final entry in targets) {
+      if (visited.add(entry)) {
+        pendingDirs.add(Directory(p.join(normalizedRoot, entry)));
       }
     }
   }
-  return false;
+
+  return visited;
+}
+
+/// Collects top-level virtual-store entry names targeted by symlinks under
+/// [dir]. Returns `null` if a symlink resolves to a store root itself.
+Set<String>? _collectAubeTargetsIn(Directory dir, Set<String> roots) {
+  if (!dir.existsSync()) return const {};
+  final entries = <String>{};
+  final List<FileSystemEntity> children;
+  try {
+    children = dir.listSync(recursive: true, followLinks: false);
+  } catch (_) {
+    return const {};
+  }
+  for (final entity in children) {
+    if (entity is! Link) continue;
+    final match = _aubeTargetMatch(entity, roots);
+    if (match.pointsToRoot) return null;
+    if (match.entryName case final name?) entries.add(name);
+  }
+  return entries;
+}
+
+({bool pointsToRoot, String? entryName}) _aubeTargetMatch(
+  Link link,
+  Set<String> roots,
+) {
+  final String target;
+  try {
+    target = link.targetSync();
+  } catch (_) {
+    return (pointsToRoot: false, entryName: null);
+  }
+  final resolved = p.isAbsolute(target)
+      ? p.normalize(target)
+      : p.normalize(p.join(link.parent.path, target));
+  for (final root in roots) {
+    if (p.equals(resolved, root)) {
+      return (pointsToRoot: true, entryName: null);
+    }
+    if (p.isWithin(root, resolved)) {
+      final relSegments = p.split(p.relative(resolved, from: root));
+      if (relSegments.isNotEmpty && relSegments.first != '.') {
+        return (pointsToRoot: false, entryName: relSegments.first);
+      }
+    }
+  }
+  return (pointsToRoot: false, entryName: null);
 }
 
 List<Link> _findDanglingMiseNpmLinks(String home) {

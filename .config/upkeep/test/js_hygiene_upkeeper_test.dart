@@ -105,12 +105,39 @@ void main() {
     });
 
     test(
-      'skips aube virtual-store cleanup when a mise npm symlink targets it',
+      'preserves directly and transitively linked aube virtual-store entries '
+      'while reaping unreachable aged entries',
       () async {
-        final staleAube = Directory(
-          p.join(home, '.cache', 'aube', 'virtual-store', 'pkg@1.0.0'),
+        final virtualStore = p.join(home, '.cache', 'aube', 'virtual-store');
+        final directEntry = Directory(
+          p.join(virtualStore, 'direct@1.0.0', 'node_modules', 'direct'),
         )..createSync(recursive: true);
-        await _setOldMtime(staleAube.path);
+        final transitiveEntry = Directory(
+          p.join(
+            virtualStore,
+            'transitive@1.0.0',
+            'node_modules',
+            'transitive',
+          ),
+        )..createSync(recursive: true);
+        final orphanEntry = Directory(
+          p.join(virtualStore, 'orphan@1.0.0', 'node_modules', 'orphan'),
+        )..createSync(recursive: true);
+
+        // Link direct -> transitive -> direct (cycle) inside virtual-store.
+        Link(p.join(virtualStore, 'direct@1.0.0', 'node_modules', 'transitive'))
+            .createSync('../../transitive@1.0.0/node_modules/transitive');
+        Link(p.join(virtualStore, 'transitive@1.0.0', 'node_modules', 'direct'))
+            .createSync('../../direct@1.0.0/node_modules/direct');
+
+        final directRoot = Directory(p.join(virtualStore, 'direct@1.0.0'));
+        final transitiveRoot = Directory(
+          p.join(virtualStore, 'transitive@1.0.0'),
+        );
+        final orphanRoot = Directory(p.join(virtualStore, 'orphan@1.0.0'));
+        await _setOldMtime(directRoot.path);
+        await _setOldMtime(transitiveRoot.path);
+        await _setOldMtime(orphanRoot.path);
 
         final toolLinkDir = Directory(
           p.join(
@@ -124,7 +151,7 @@ void main() {
             'node_modules',
           ),
         )..createSync(recursive: true);
-        Link(p.join(toolLinkDir.path, 'pkg')).createSync(staleAube.path);
+        Link(p.join(toolLinkDir.path, 'direct')).createSync(directEntry.path);
 
         final upkeeper = JsHygieneUpkeeper(
           homeDirOverride: () => home,
@@ -133,8 +160,18 @@ void main() {
         );
 
         final status = await upkeeper.check();
-        check(status.state).equals(UpkeepState.upToDate);
-        check(staleAube.existsSync()).isTrue;
+        check(status.state).equals(UpkeepState.outdated);
+        check(status.summary).contains('1 stale aube store entry/entries');
+
+        final result = await upkeeper.update();
+        check(result.success).isTrue;
+        check(directEntry.existsSync()).isTrue;
+        check(transitiveEntry.existsSync()).isTrue;
+        check(orphanEntry.existsSync()).isFalse;
+        check(orphanRoot.existsSync()).isFalse;
+
+        final after = await upkeeper.check();
+        check(after.state).equals(UpkeepState.upToDate);
       },
     );
 

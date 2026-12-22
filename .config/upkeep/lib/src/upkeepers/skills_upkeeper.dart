@@ -149,7 +149,7 @@ class SkillsUpkeeper implements Upkeeper {
         );
       }
 
-      // 1. Run global skills update (npx skills update -g -y) using an
+      // 1. Run global skills update (npx --yes skills update -g -y) using an
       //    ephemeral npm cache so upkeep does not leave stale entries in
       //    ~/.npm/_npx.
       final tempNpxCache = Directory.systemTemp.createTempSync(
@@ -159,7 +159,7 @@ class SkillsUpkeeper implements Upkeeper {
       try {
         proc = await _run(
           'npx',
-          ['skills', 'update', '-g', '-y'],
+          ['--yes', 'skills', 'update', '-g', '-y'],
           environment: {'npm_config_cache': tempNpxCache.path},
         );
       } finally {

@@ -57,6 +57,7 @@ class UpkeepRunner {
     List<String> targetIds, {
     bool verbose = false,
     bool cleanup = false,
+    bool cleanupJsRepos = false,
     bool syncUpstreamSkills = false,
   }) async {
     final results = <UpkeepResult>[];
@@ -72,7 +73,7 @@ class UpkeepRunner {
         ),
         final JsHygieneUpkeeper j => await j.update(
           verbose: verbose,
-          cleanup: cleanup,
+          cleanup: cleanupJsRepos,
         ),
         final SkillsUpkeeper s => await s.update(
           verbose: verbose,

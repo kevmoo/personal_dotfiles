@@ -134,7 +134,7 @@ void main() {
     });
 
     test(
-      'explicit syncUpstream update invokes npx skills update -g -y',
+      'explicit syncUpstream update invokes npx --yes skills update -g -y',
       () async {
         Directory(p.join(home, '.agents', 'skills', 'alpha'))
             .createSync(recursive: true);
@@ -152,7 +152,7 @@ void main() {
 
         check(result.success).isTrue;
         check(calls).deepEquals([
-          ['npx', 'skills', 'update', '-g', '-y'],
+          ['npx', '--yes', 'skills', 'update', '-g', '-y'],
         ]);
         check(Link(p.join(home, '.claude', 'skills', 'alpha')).existsSync())
             .isTrue;

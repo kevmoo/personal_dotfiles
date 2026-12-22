@@ -172,11 +172,11 @@ void main() {
 
       await runner.updateSelected(['skills'], syncUpstreamSkills: true);
       check(calls).deepEquals([
-        ['npx', 'skills', 'update', '-g', '-y'],
+        ['npx', '--yes', 'skills', 'update', '-g', '-y'],
       ]);
     });
 
-    test('Runner forwards cleanup flag to JsHygieneUpkeeper', () async {
+    test('Runner gates JsHygieneUpkeeper cleanup on cleanupJsRepos', () async {
       final tempHome = await Directory.systemTemp.createTemp('runner_js_test_');
       addTearDown(() => tempHome.delete(recursive: true));
 
@@ -205,14 +205,17 @@ void main() {
       );
       final runner = UpkeepRunner(upkeepers: [js]);
 
-      final withoutCleanup = await runner.updateSelected(['js_hygiene']);
-      check(withoutCleanup.single.success).isFalse;
-      check(nmDir.existsSync()).isTrue;
-
-      final withCleanup = await runner.updateSelected([
+      // Untargeted Brewfile `--cleanup` must not delete dormant repo node_modules.
+      final brewCleanupOnly = await runner.updateSelected([
         'js_hygiene',
       ], cleanup: true);
-      check(withCleanup.single.success).isTrue;
+      check(brewCleanupOnly.single.success).isFalse;
+      check(nmDir.existsSync()).isTrue;
+
+      final explicitJsCleanup = await runner.updateSelected([
+        'js_hygiene',
+      ], cleanupJsRepos: true);
+      check(explicitJsCleanup.single.success).isTrue;
       check(nmDir.existsSync()).isFalse;
     });
   });

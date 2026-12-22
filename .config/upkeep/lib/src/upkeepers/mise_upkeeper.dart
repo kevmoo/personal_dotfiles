@@ -122,16 +122,13 @@ class MiseUpkeeper implements Upkeeper {
   @override
   Future<UpkeepResult> update({bool verbose = false}) async {
     try {
-      final upgrade = await _runMiseStep([
-        'upgrade',
-        '--prune',
-      ], verbose: verbose);
+      final upgrade = await _runMiseStep(['upgrade'], verbose: verbose);
       if (upgrade.exitCode != 0) {
         return UpkeepResult(
           upkeeperId: id,
           displayName: displayName,
           success: false,
-          message: 'mise upgrade --prune exited with code ${upgrade.exitCode}',
+          message: 'mise upgrade exited with code ${upgrade.exitCode}',
           errorMessage: upgrade.stderr.isEmpty ? null : upgrade.stderr,
         );
       }

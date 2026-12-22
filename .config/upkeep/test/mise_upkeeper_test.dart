@@ -187,31 +187,28 @@ void main() {
       },
     );
 
-    test(
-      'update runs upgrade --prune, prune -y, and cache prune in order',
-      () async {
-        final calls = <List<String>>[];
-        final upkeeper = MiseUpkeeper(
-          processRunner: (exe, args) async {
-            calls.add([exe, ...args]);
-            return ProcessResult(0, 0, '', '');
-          },
-        );
+    test('update runs upgrade, prune -y, and cache prune in order', () async {
+      final calls = <List<String>>[];
+      final upkeeper = MiseUpkeeper(
+        processRunner: (exe, args) async {
+          calls.add([exe, ...args]);
+          return ProcessResult(0, 0, '', '');
+        },
+      );
 
-        final result = await upkeeper.update();
-        check(result.success).isTrue;
-        check(calls).deepEquals([
-          ['mise', 'upgrade', '--prune'],
-          ['mise', 'prune', '-y'],
-          ['mise', 'cache', 'prune'],
-        ]);
-      },
-    );
+      final result = await upkeeper.update();
+      check(result.success).isTrue;
+      check(calls).deepEquals([
+        ['mise', 'upgrade'],
+        ['mise', 'prune', '-y'],
+        ['mise', 'cache', 'prune'],
+      ]);
+    });
 
     test('update surfaces mise prune failure stderr cleanly', () async {
       final upkeeper = MiseUpkeeper(
         processRunner: (exe, args) async => switch (args) {
-          ['upgrade', '--prune'] => ProcessResult(0, 0, '', ''),
+          ['upgrade'] => ProcessResult(0, 0, '', ''),
           ['prune', '-y'] => ProcessResult(
             0,
             1,
