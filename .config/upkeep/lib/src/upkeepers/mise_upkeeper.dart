@@ -245,18 +245,15 @@ List<String> _parseAudit(String output) {
 
     return [
       for (final MapEntry(key: toolKey, value: count) in counts.entries)
-        _formatAuditEntry(toolKey, count, fixedByTool[toolKey]),
+        _formatAuditEntry(toolKey, count, fixedByTool[toolKey]!),
     ];
   } catch (_) {
     return const [];
   }
 }
 
-String _formatAuditEntry(String toolKey, int count, Set<String>? fixed) {
+String _formatAuditEntry(String toolKey, int count, Set<String> fixed) {
   final label = count == 1 ? '1 advisory' : '$count advisories';
-  if (fixed == null || fixed.isEmpty) {
-    return 'Vulnerable: $toolKey ($label)';
-  }
   final sortedFixed = fixed.toList()..sort();
   return 'Vulnerable: $toolKey ($label; fixed in ${sortedFixed.join(', ')})';
 }
