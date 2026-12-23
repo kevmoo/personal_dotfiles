@@ -18,9 +18,15 @@ class SkillsUpkeeper implements Upkeeper {
     String executable,
     List<String> arguments, {
     String? workingDirectory,
+    Map<String, String>? environment,
   }) => _customRunner != null
       ? _customRunner(executable, arguments)
-      : Process.run(executable, arguments, workingDirectory: workingDirectory);
+      : Process.run(
+          executable,
+          arguments,
+          workingDirectory: workingDirectory,
+          environment: environment,
+        );
 
   @override
   String get id => 'skills';
@@ -143,8 +149,26 @@ class SkillsUpkeeper implements Upkeeper {
         );
       }
 
-      // 1. Run global skills update (npx skills update -g -y)
-      final proc = await _run('npx', ['skills', 'update', '-g', '-y']);
+      // 1. Run global skills update (npx --yes skills update -g -y) using an
+      //    ephemeral npm cache so upkeep does not leave stale entries in
+      //    ~/.npm/_npx.
+      final tempNpxCache = Directory.systemTemp.createTempSync(
+        'upkeep_npx_cache_',
+      );
+      final ProcessResult proc;
+      try {
+        proc = await _run(
+          'npx',
+          ['--yes', 'skills', 'update', '-g', '-y'],
+          environment: {'npm_config_cache': tempNpxCache.path},
+        );
+      } finally {
+        if (tempNpxCache.existsSync()) {
+          try {
+            tempNpxCache.deleteSync(recursive: true);
+          } catch (_) {}
+        }
+      }
       final success = proc.exitCode == 0;
 
       // 2. Normalize .agents/.skill-lock.json (pin updatedAt -> installedAt,

@@ -172,8 +172,51 @@ void main() {
 
       await runner.updateSelected(['skills'], syncUpstreamSkills: true);
       check(calls).deepEquals([
-        ['npx', 'skills', 'update', '-g', '-y'],
+        ['npx', '--yes', 'skills', 'update', '-g', '-y'],
       ]);
+    });
+
+    test('Runner gates JsHygieneUpkeeper cleanup on cleanupJsRepos', () async {
+      final tempHome = await Directory.systemTemp.createTemp('runner_js_test_');
+      addTearDown(() => tempHome.delete(recursive: true));
+
+      final repoDir = Directory('${tempHome.path}/github/dormant')
+        ..createSync(recursive: true);
+      final init = await Process.run('git', [
+        'init',
+        '-q',
+      ], workingDirectory: repoDir.path);
+      check(init.exitCode).equals(0);
+      File('${repoDir.path}/.gitignore').writeAsStringSync('node_modules/\n');
+      File('${repoDir.path}/package.json').writeAsStringSync('{}');
+      final nmDir = Directory('${repoDir.path}/node_modules')..createSync();
+      final old = DateTime.now().subtract(const Duration(days: 90));
+      String two(int n) => n.toString().padLeft(2, '0');
+      final stamp =
+          '${old.year}${two(old.month)}${two(old.day)}${two(old.hour)}${two(old.minute)}';
+      await Process.run('touch', ['-t', stamp, nmDir.path]);
+
+      final js = JsHygieneUpkeeper(
+        homeDirOverride: () => tempHome.path,
+        processRunner: (exe, args) async {
+          if (exe == 'which') return ProcessResult(0, 0, '/usr/bin/node\n', '');
+          return Process.run(exe, args);
+        },
+      );
+      final runner = UpkeepRunner(upkeepers: [js]);
+
+      // Untargeted Brewfile `--cleanup` must not delete dormant repo node_modules.
+      final brewCleanupOnly = await runner.updateSelected([
+        'js_hygiene',
+      ], cleanup: true);
+      check(brewCleanupOnly.single.success).isFalse;
+      check(nmDir.existsSync()).isTrue;
+
+      final explicitJsCleanup = await runner.updateSelected([
+        'js_hygiene',
+      ], cleanupJsRepos: true);
+      check(explicitJsCleanup.single.success).isTrue;
+      check(nmDir.existsSync()).isFalse;
     });
   });
 

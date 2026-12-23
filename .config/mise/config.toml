@@ -1,10 +1,10 @@
 [tools]
-node = ["24", "22"]
+node = "24"
 "npm:firebase-tools" = "latest"
 "npm:@googleworkspace/cli" = "latest"
 terraform = "latest"
 rust = "latest"
-go = "1.25"
+go = "latest"
 bun = "latest"
 "npm:prettier" = "3.9.6"
 "npm:@modelcontextprotocol/server-puppeteer" = "latest"

@@ -35,7 +35,9 @@ class UpdateCommand extends Command<int> {
       ..addFlag(
         'cleanup',
         negatable: false,
-        help: 'Cleanup unmanaged packages during Brewfile sync',
+        help:
+            'Cleanup unmanaged Brewfile packages, or dormant gitignored '
+            'repo node_modules when targeting js_hygiene',
       );
   }
 
@@ -89,10 +91,14 @@ class UpdateCommand extends Command<int> {
       '\n🚀 Applying updates for selected subsystems: ${toUpdate.join(', ')}...\n',
     );
     final explicitSkills = targets.any((t) => t.toLowerCase() == 'skills');
+    final explicitJsHygiene = targets.any(
+      (t) => t.toLowerCase() == 'js_hygiene',
+    );
     final updateResults = await upkeepRunner.updateSelected(
       toUpdate,
       verbose: verbose,
       cleanup: cleanup,
+      cleanupJsRepos: cleanup && explicitJsHygiene,
       syncUpstreamSkills: explicitSkills,
     );
 

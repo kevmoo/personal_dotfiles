@@ -8,8 +8,16 @@ import 'upkeeper.dart';
 
 class BrewUpkeeper implements Upkeeper {
   final bool? isCloudtopOverride;
+  final String Function()? homeDirOverride;
+  final String Function()? brewPrefixOverride;
+  final ProcessRunner _processRunner;
 
-  BrewUpkeeper({this.isCloudtopOverride});
+  BrewUpkeeper({
+    this.isCloudtopOverride,
+    this.homeDirOverride,
+    this.brewPrefixOverride,
+    ProcessRunner? processRunner,
+  }) : _processRunner = processRunner ?? Process.run;
 
   @override
   String get id => 'brew';
@@ -28,14 +36,16 @@ class BrewUpkeeper implements Upkeeper {
   Future<bool> isSupported() async {
     if (_isCloudtop()) return false;
     try {
-      final result = await Process.run('which', ['brew']);
+      final result = await _processRunner('which', ['brew']);
       return result.exitCode == 0;
     } catch (_) {
       return false;
     }
   }
 
-  String _homeDir() => Platform.environment['HOME'] ?? Directory.current.path;
+  String _homeDir() => homeDirOverride != null
+      ? homeDirOverride!()
+      : (Platform.environment['HOME'] ?? Directory.current.path);
 
   String _getOsBrewfilePath() {
     final home = _homeDir();
@@ -111,7 +121,10 @@ class BrewUpkeeper implements Upkeeper {
         ..._parseBrewfileEntries(osBrewfile, 'cask'),
       };
 
-      final outdatedResult = await Process.run('brew', ['outdated', '--json']);
+      final outdatedResult = await _processRunner('brew', [
+        'outdated',
+        '--json',
+      ]);
       final directOutdatedDetails = <String>[];
       final dependencyOutdatedDetails = <String>[];
 
@@ -140,9 +153,15 @@ class BrewUpkeeper implements Upkeeper {
         } catch (_) {}
       }
 
+      final orphanNodeModules = await _checkOrphanedNodeModules();
       final details = <String>[
         ...directOutdatedDetails,
         ...dependencyOutdatedDetails,
+        if (orphanNodeModules != null) ...[
+          'Orphaned Homebrew node_modules (${orphanNodeModules.entries.length} '
+              'entry/entries in ${orphanNodeModules.dirPath}; no Homebrew node formula installed):',
+          ...orphanNodeModules.entries.map((e) => '  $e'),
+        ],
       ];
       if (details.isEmpty) {
         return UpkeepStatus(
@@ -153,19 +172,27 @@ class BrewUpkeeper implements Upkeeper {
         );
       }
 
+      final hasOutdated =
+          directOutdatedDetails.isNotEmpty ||
+          dependencyOutdatedDetails.isNotEmpty;
       final summaryParts = <String>[
         if (directOutdatedDetails.isNotEmpty)
           '${directOutdatedDetails.length} Brewfile outdated',
         if (dependencyOutdatedDetails.isNotEmpty)
           '${dependencyOutdatedDetails.length} dependencies outdated',
+        if (orphanNodeModules != null)
+          'orphaned lib/node_modules (${orphanNodeModules.entries.length})',
       ];
 
       return UpkeepStatus(
         upkeeperId: id,
         displayName: displayName,
-        state: UpkeepState.outdated,
+        state: hasOutdated ? UpkeepState.outdated : UpkeepState.needsTriage,
         summary: summaryParts.join(', '),
         details: details,
+        actionHint: orphanNodeModules != null
+            ? 'Remove orphaned ${orphanNodeModules.dirPath}'
+            : null,
       );
     } catch (e) {
       return UpkeepStatus(
@@ -178,17 +205,54 @@ class BrewUpkeeper implements Upkeeper {
     }
   }
 
+  Future<({String dirPath, List<String> entries})?>
+  _checkOrphanedNodeModules() async {
+    final prefix = await _resolveBrewPrefix();
+    if (prefix == null || prefix.isEmpty) return null;
+
+    final nodeModulesDir = Directory(p.join(prefix, 'lib', 'node_modules'));
+    if (!nodeModulesDir.existsSync()) return null;
+
+    final entries =
+        nodeModulesDir
+            .listSync(followLinks: false)
+            .map((e) => p.basename(e.path))
+            .where((name) => name != '.DS_Store')
+            .toList()
+          ..sort();
+    if (entries.isEmpty) return null;
+
+    final formulaeRes = await _processRunner('brew', ['list', '--formula']);
+    if (formulaeRes.exitCode != 0) return null;
+
+    final hasBrewNode = formulaeRes.stdout
+        .toString()
+        .split('\n')
+        .map((l) => l.trim())
+        .any((name) => name == 'node' || name.startsWith('node@'));
+    if (hasBrewNode) return null;
+
+    return (dirPath: nodeModulesDir.path, entries: entries);
+  }
+
+  Future<String?> _resolveBrewPrefix() async {
+    if (brewPrefixOverride != null) return brewPrefixOverride!();
+    final res = await _processRunner('brew', ['--prefix']);
+    if (res.exitCode != 0) return null;
+    return res.stdout.toString().trim();
+  }
+
   @override
   Future<UpkeepResult> update({bool verbose = false}) async {
     try {
       // 1. brew update
-      final updateProc = await Process.run('brew', ['update']);
+      final updateProc = await _processRunner('brew', ['update']);
       if (updateProc.exitCode != 0 && verbose) {
         stderr.writeln('brew update warning: ${updateProc.stderr}');
       }
 
       // 2. brew upgrade
-      final upgradeProc = await Process.run('brew', ['upgrade']);
+      final upgradeProc = await _processRunner('brew', ['upgrade']);
       if (upgradeProc.exitCode != 0) {
         return UpkeepResult(
           upkeeperId: id,
@@ -200,7 +264,7 @@ class BrewUpkeeper implements Upkeeper {
       }
 
       // 3. brew cleanup
-      await Process.run('brew', ['cleanup']);
+      await _processRunner('brew', ['cleanup']);
 
       return UpkeepResult(
         upkeeperId: id,
