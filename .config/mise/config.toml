@@ -1,6 +1,6 @@
 [tools]
 node = "24"
-"npm:firebase-tools" = "latest"
+firebase = "latest"
 "npm:@googleworkspace/cli" = "latest"
 terraform = "latest"
 rust = "latest"

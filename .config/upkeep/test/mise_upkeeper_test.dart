@@ -106,6 +106,35 @@ void main() {
     });
 
     test(
+      'check ignores unfixable mise audit advisories with empty fixed list',
+      () async {
+        final auditJson = jsonEncode({
+          'vulnerabilities': [
+            {
+              'tool': 'firebase',
+              'version': '16.0.1',
+              'id': 'GO-2024-2808',
+              'fixed': const <String>[],
+            },
+          ],
+          'unchecked': const <Object>[],
+        });
+
+        final upkeeper = MiseUpkeeper(
+          processRunner: (exe, args) async => switch (args) {
+            ['outdated', '--json'] => ProcessResult(0, 0, '{}', ''),
+            ['ls', '--prunable', '--json'] => ProcessResult(0, 0, '{}', ''),
+            ['audit', '--json'] => ProcessResult(0, 1, auditJson, ''),
+            _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
+          },
+        );
+
+        final status = await upkeeper.check();
+        check(status.state).equals(UpkeepState.upToDate);
+      },
+    );
+
+    test(
       'check combines outdated, prunable, and vulnerable findings as outdated',
       () async {
         final upkeeper = MiseUpkeeper(

@@ -226,16 +226,21 @@ List<String> _parseAudit(String output) {
     final counts = <String, int>{};
     final fixedByTool = <String, Set<String>>{};
     for (final item in vulns.whereType<Map<String, dynamic>>()) {
+      final rawFixed = item['fixed'];
+      final fixedVersions = rawFixed is List
+          ? rawFixed
+                .map((f) => f.toString())
+                .where((s) => s.isNotEmpty)
+                .toList()
+          : const <String>[];
+      // Skip advisories with no fixed version (e.g. unpatched upstream
+      // advisories) so tools already on latest do not stick in needsTriage.
+      if (fixedVersions.isEmpty) continue;
       final tool = item['tool']?.toString() ?? 'unknown';
       final version = item['version']?.toString() ?? 'unknown';
       final key = '$tool@$version';
       counts[key] = (counts[key] ?? 0) + 1;
-      final fixed = item['fixed'];
-      if (fixed is List) {
-        (fixedByTool[key] ??= <String>{}).addAll(
-          fixed.map((f) => f.toString()).where((s) => s.isNotEmpty),
-        );
-      }
+      (fixedByTool[key] ??= <String>{}).addAll(fixedVersions);
     }
 
     return [
