@@ -429,34 +429,32 @@ _SectionFinding _gcertFinding(String stdout, int exitCode) {
       details: ['gCert status check failed (exit code $exitCode): run gcert'],
     );
   }
+
   final match = RegExp(r'expires in (?:(\d+)h)?\s*(?:(\d+)m)?')
       .firstMatch(stdout);
 
-  if (match != null && (match.group(1) != null || match.group(2) != null)) {
-    final hoursStr = match.group(1);
-    final minutesStr = match.group(2);
-    final hours = hoursStr != null ? int.tryParse(hoursStr) ?? 0 : 0;
-    final minutes = minutesStr != null ? int.tryParse(minutesStr) ?? 0 : 0;
-    if (hours == 0 && minutes == 0) {
-      return (
+  return switch ((match?.group(1), match?.group(2))) {
+    (null, null) => (issues: const [], details: const []),
+    (final h, final m) => switch ((
+      int.tryParse(h ?? '') ?? 0,
+      int.tryParse(m ?? '') ?? 0,
+    )) {
+      (0, 0) => (
         issues: ['gCert ticket inactive or expired'],
         details: [stdout.trim()],
-      );
-    }
-    if (hours < 4) {
-      return (
+      ),
+      (< 4 && final hours, _) => (
         issues: ['gCert ticket expiring soon (${hours}h remaining)'],
         details: [stdout.trim()],
-      );
-    }
-    return (
-      issues: const [],
-      details: [
-        'gCert status: ${stdout.trim().split("\n").firstWhere((l) => l.contains('expires in'), orElse: () => 'OK')}',
-      ],
-    );
-  }
-  return (issues: const [], details: const []);
+      ),
+      _ => (
+        issues: const [],
+        details: [
+          'gCert status: ${stdout.trim().split('\n').firstWhere((l) => l.contains('expires in'), orElse: () => 'OK')}',
+        ],
+      ),
+    },
+  };
 }
 
 /// Interprets `glinux-updater --check` output.
