@@ -492,7 +492,16 @@ class BrewfileUpkeeper implements Upkeeper {
       if (osBrewfile.existsSync()) {
         buffer.writeln(osBrewfile.readAsStringSync());
       }
-      tempBrewfile.writeAsStringSync(buffer.toString());
+      final combinedBrewfile = buffer.toString();
+      if (cleanup && combinedBrewfile.trim().isEmpty) {
+        return UpkeepResult(
+          upkeeperId: id,
+          displayName: displayName,
+          success: false,
+          message: 'Refusing to run brew bundle cleanup with empty or missing Brewfiles',
+        );
+      }
+      tempBrewfile.writeAsStringSync(combinedBrewfile);
 
       final bundleArgs = ['bundle', '--file=${tempBrewfile.path}'];
       final bundleProc = await _processRunner('brew', bundleArgs);

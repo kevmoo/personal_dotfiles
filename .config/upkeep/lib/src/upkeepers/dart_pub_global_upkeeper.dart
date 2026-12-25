@@ -70,7 +70,7 @@ class DartPubGlobalUpkeeper implements Upkeeper {
       return UpkeepStatus(
         upkeeperId: id,
         displayName: displayName,
-        state: UpkeepState.outdated,
+        state: UpkeepState.needsTriage,
         summary:
             'Found ${packageNames.length} legacy global package(s): ${packageNames.join(', ')}',
         details: [
@@ -78,6 +78,7 @@ class DartPubGlobalUpkeeper implements Upkeeper {
           'To deactivate manually, run:',
           ...manualCommands.map((cmd) => '  $cmd'),
         ],
+        actionHint: 'upkeep update dart_pub_global',
       );
     } catch (e) {
       return UpkeepStatus(

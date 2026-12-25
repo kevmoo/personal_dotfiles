@@ -258,6 +258,30 @@ void main() {
         check(output.toString()).contains('Uninstalled 1 formula: sem-cli');
       },
     );
+
+    test(
+      'update with cleanup refuses to run when Brewfiles are empty or missing',
+      () async {
+        sharedBrewfile.deleteSync();
+        macBrewfile.deleteSync();
+        final invoked = <String>[];
+
+        final upkeeper = BrewfileUpkeeper(
+          isCloudtopOverride: false,
+          isMacOSOverride: true,
+          homeDirOverride: () => tempHome.path,
+          processRunner: (executable, args) async {
+            invoked.add('$executable ${args.join(' ')}');
+            return ProcessResult(0, 0, '', '');
+          },
+        );
+
+        final result = await upkeeper.update(cleanup: true);
+        check(result.success).isFalse;
+        check(result.message).contains('empty or missing Brewfiles');
+        check(invoked).isEmpty;
+      },
+    );
   });
 }
 

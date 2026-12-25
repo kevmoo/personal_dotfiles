@@ -64,6 +64,22 @@ void main() {
       },
     );
 
+    test('GlinuxOsStrategy flags expired gCert even when stdout says expires in 0h 0m', () async {
+      final strategy = GlinuxOsStrategy(
+        rebootRequiredChecker: () => false,
+        processRunner: (executable, args) async {
+          if (executable == 'gcertstatus') {
+            return ProcessResult(0, 1, 'LOAS2 expires in 0h 0m', '');
+          }
+          return ProcessResult(0, 0, '', '');
+        },
+      );
+
+      final status = await strategy.check('os', 'OS System Updates');
+      check(status.state).equals(UpkeepState.outdated);
+      check(status.summary).contains('gCert ticket inactive or expired');
+    });
+
     test('GlinuxOsStrategy flags actionRequired when reboot required flag is active', () async {
       final strategy = GlinuxOsStrategy(
         rebootRequiredChecker: () => true,
