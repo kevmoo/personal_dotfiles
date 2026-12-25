@@ -121,6 +121,143 @@ void main() {
         check(macBrewfile.readAsStringSync()).not(.it()..contains('tree'));
       },
     );
+
+    test('check audits missing and unmanaged flatpaks on Linux', () async {
+      File('${tempHome.path}/.config/brew/Brewfile.linux').writeAsStringSync(
+        'flatpak "com.google.Chrome"\n'
+        'flatpak "org.mozilla.firefox"\n',
+      );
+
+      final upkeeper = BrewfileUpkeeper(
+        isCloudtopOverride: false,
+        isMacOSOverride: false,
+        homeDirOverride: () => tempHome.path,
+        processRunner: _fakeBrewRunner(
+          leaves: ['bat'],
+          formulae: ['bat'],
+          casks: [],
+          flatpaks: ['org.mozilla.firefox', 'com.rtosta.zapzap'],
+        ),
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.outdated);
+      check(status.summary)
+          .equals('1 missing from Brewfile, 1 unmanaged in Brewfile');
+      check(status.actionHint).equals('upkeep triage');
+      check(status.details).deepEquals([
+        'Missing flatpak: com.google.Chrome',
+        'Unmanaged flatpak: com.rtosta.zapzap',
+      ]);
+    });
+
+    test(
+      'check skips flatpak audit on Linux when flatpak CLI is unavailable',
+      () async {
+        File('${tempHome.path}/.config/brew/Brewfile.linux')
+            .writeAsStringSync('flatpak "com.google.Chrome"\n');
+
+        final upkeeper = BrewfileUpkeeper(
+          isCloudtopOverride: false,
+          isMacOSOverride: false,
+          homeDirOverride: () => tempHome.path,
+          processRunner: _fakeBrewRunner(
+            leaves: ['bat'],
+            formulae: ['bat'],
+            casks: [],
+            flatpaks: null,
+          ),
+        );
+
+        final status = await upkeeper.check();
+        check(status.state).equals(UpkeepState.upToDate);
+      },
+    );
+
+    test(
+      'triageInteractive supports flatpak remove, linux add, and install',
+      () async {
+        final linuxBrewfile = File(
+          '${tempHome.path}/.config/brew/Brewfile.linux',
+        )..writeAsStringSync('flatpak "com.google.Chrome"\n');
+
+        final invoked = <String>[];
+        final inputs = <String>['r', 'l', 'i'];
+        var inputIndex = 0;
+        final output = StringBuffer();
+
+        final upkeeper = BrewfileUpkeeper(
+          isCloudtopOverride: false,
+          isMacOSOverride: false,
+          homeDirOverride: () => tempHome.path,
+          inputReader: () => inputs[inputIndex++],
+          outputWriter: output.write,
+          processRunner: (executable, args) async {
+            invoked.add('$executable ${args.join(' ')}');
+            if (executable == 'flatpak' && args.first == 'list') {
+              return ProcessResult(
+                0,
+                0,
+                'com.rtosta.zapzap\norg.signal.Signal\n',
+                '',
+              );
+            }
+            if (executable == 'brew' &&
+                args.length == 1 &&
+                args.first == 'leaves') {
+              return ProcessResult(0, 0, 'bat\n', '');
+            }
+            if (executable == 'brew' && args.contains('--formula')) {
+              return ProcessResult(0, 0, 'bat\n', '');
+            }
+            return ProcessResult(0, 0, '', '');
+          },
+        );
+
+        await upkeeper.triageInteractive();
+
+        check(invoked).contains('flatpak uninstall -y com.rtosta.zapzap');
+        check(linuxBrewfile.readAsStringSync())
+            .contains('flatpak "org.signal.Signal"\n');
+        check(invoked).contains('flatpak install -y flathub com.google.Chrome');
+      },
+    );
+
+    test(
+      'update with cleanup passes --no-vscode and prints cleanup output',
+      () async {
+        final invoked = <(String, List<String>)>[];
+        final output = StringBuffer();
+
+        final upkeeper = BrewfileUpkeeper(
+          isCloudtopOverride: false,
+          isMacOSOverride: false,
+          homeDirOverride: () => tempHome.path,
+          outputWriter: output.write,
+          processRunner: (executable, args) async {
+            invoked.add((executable, args));
+            if (args.length >= 2 && args[1] == 'cleanup') {
+              return ProcessResult(
+                0,
+                0,
+                'Uninstalled 1 formula: sem-cli\n',
+                '',
+              );
+            }
+            return ProcessResult(0, 0, '', '');
+          },
+        );
+
+        final result = await upkeeper.update(cleanup: true);
+        check(result.success).isTrue;
+        check(invoked.length).equals(2);
+        check(invoked[0].$2).not(.it()..contains('--force-cleanup'));
+        check(invoked[1].$2).contains('cleanup');
+        check(invoked[1].$2).contains('--force');
+        check(invoked[1].$2).contains('--no-vscode');
+        check(output.toString()).contains('Uninstalled 1 formula: sem-cli');
+      },
+    );
   });
 }
 
@@ -128,8 +265,15 @@ ProcessRunner _fakeBrewRunner({
   required List<String> leaves,
   required List<String> formulae,
   required List<String> casks,
+  List<String>? flatpaks,
 }) {
   return (executable, args) async {
+    if (executable == 'flatpak') {
+      if (flatpaks == null) {
+        return ProcessResult(0, 127, '', 'flatpak: not found');
+      }
+      return ProcessResult(0, 0, '${flatpaks.join('\n')}\n', '');
+    }
     if (args.length == 1 && args.first == 'leaves') {
       return ProcessResult(0, 0, '${leaves.join('\n')}\n', '');
     }

@@ -103,14 +103,36 @@ class BrewfileUpkeeper implements Upkeeper {
         .toSet();
   }
 
+  Future<Set<String>?> _installedFlatpaks() async {
+    if (_isMacOS()) return null;
+    try {
+      final res = await _processRunner('flatpak', [
+        'list',
+        '--app',
+        '--columns=application',
+      ]);
+      if (res.exitCode != 0) return null;
+      return res.stdout
+          .toString()
+          .split('\n')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toSet();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<
     ({
       File sharedFile,
       File osFile,
       List<String> missingFormulae,
       List<String> missingCasks,
+      List<String> missingFlatpaks,
       List<String> unmanagedFormulae,
       List<String> unmanagedCasks,
+      List<String> unmanagedFlatpaks,
     })
   >
   _auditBrewfiles() async {
@@ -130,6 +152,25 @@ class BrewfileUpkeeper implements Upkeeper {
     final installedLeaves = await _brewSet(['leaves']);
     final allFormulae = await _brewSet(['list', '--formula']);
     final installedCasks = await _brewSet(['list', '--cask']);
+    final installedFlatpaks = await _installedFlatpaks();
+
+    final List<String> missingFlatpaks;
+    final List<String> unmanagedFlatpaks;
+    if (installedFlatpaks != null) {
+      final expectedFlatpaks = {
+        ..._parseBrewfileEntries(sharedPath, 'flatpak'),
+        ..._parseBrewfileEntries(osPath, 'flatpak'),
+      };
+      missingFlatpaks =
+          expectedFlatpaks.where((f) => !installedFlatpaks.contains(f)).toList()
+            ..sort();
+      unmanagedFlatpaks =
+          installedFlatpaks.where((f) => !expectedFlatpaks.contains(f)).toList()
+            ..sort();
+    } else {
+      missingFlatpaks = const [];
+      unmanagedFlatpaks = const [];
+    }
 
     return (
       sharedFile: File(sharedPath),
@@ -140,12 +181,14 @@ class BrewfileUpkeeper implements Upkeeper {
       missingCasks: expectedCasks
           .where((c) => !_matchesExpected(c, installedCasks))
           .toList(),
+      missingFlatpaks: missingFlatpaks,
       unmanagedFormulae: installedLeaves
           .where((f) => !_matchesExpected(f, expectedFormulae))
           .toList(),
       unmanagedCasks: installedCasks
           .where((c) => !_matchesExpected(c, expectedCasks))
           .toList(),
+      unmanagedFlatpaks: unmanagedFlatpaks,
     );
   }
 
@@ -156,14 +199,20 @@ class BrewfileUpkeeper implements Upkeeper {
       final details = <String>[
         for (final f in audit.missingFormulae) 'Missing formula: $f',
         for (final c in audit.missingCasks) 'Missing cask: $c',
+        for (final f in audit.missingFlatpaks) 'Missing flatpak: $f',
         for (final f in audit.unmanagedFormulae) 'Unmanaged formula: $f',
         for (final c in audit.unmanagedCasks) 'Unmanaged cask: $c',
+        for (final f in audit.unmanagedFlatpaks) 'Unmanaged flatpak: $f',
       ];
 
       final totalMissing =
-          audit.missingFormulae.length + audit.missingCasks.length;
+          audit.missingFormulae.length +
+          audit.missingCasks.length +
+          audit.missingFlatpaks.length;
       final totalUnmanaged =
-          audit.unmanagedFormulae.length + audit.unmanagedCasks.length;
+          audit.unmanagedFormulae.length +
+          audit.unmanagedCasks.length +
+          audit.unmanagedFlatpaks.length;
 
       if (totalMissing + totalUnmanaged == 0) {
         return UpkeepStatus(
@@ -214,8 +263,10 @@ class BrewfileUpkeeper implements Upkeeper {
     final audit = await _auditBrewfiles();
     if (audit.unmanagedFormulae.isEmpty &&
         audit.unmanagedCasks.isEmpty &&
+        audit.unmanagedFlatpaks.isEmpty &&
         audit.missingFormulae.isEmpty &&
-        audit.missingCasks.isEmpty) {
+        audit.missingCasks.isEmpty &&
+        audit.missingFlatpaks.isEmpty) {
       _writeln(
         '✨ All Homebrew packages are fully synchronized with Brewfiles!',
       );
@@ -238,6 +289,13 @@ class BrewfileUpkeeper implements Upkeeper {
       directive: 'cask',
       files: (shared: audit.sharedFile, os: audit.osFile),
     );
+    await _triageUnmanagedGroup(
+      audit.unmanagedFlatpaks,
+      header: '📱 Managing unmanaged Flatpaks:',
+      kind: 'flatpak',
+      directive: 'flatpak',
+      files: (shared: audit.sharedFile, os: audit.osFile),
+    );
     await _triageMissingGroup(
       audit.missingFormulae,
       header: '⚠️ Managing missing Formulae (in Brewfile but not installed):',
@@ -250,6 +308,13 @@ class BrewfileUpkeeper implements Upkeeper {
       header: '⚠️ Managing missing Casks (in Brewfile but not installed):',
       kind: 'cask',
       directive: 'cask',
+      files: (shared: audit.sharedFile, os: audit.osFile),
+    );
+    await _triageMissingGroup(
+      audit.missingFlatpaks,
+      header: '⚠️ Managing missing Flatpaks (in Brewfile but not installed):',
+      kind: 'flatpak',
+      directive: 'flatpak',
       files: (shared: audit.sharedFile, os: audit.osFile),
     );
 
@@ -287,9 +352,11 @@ class BrewfileUpkeeper implements Upkeeper {
     required String osKey,
     required ({File shared, File os}) files,
   }) async {
-    final uninstallArgs = directive == 'cask'
-        ? ['uninstall', '--cask', item]
-        : ['uninstall', item];
+    final (uninstallExec, uninstallArgs) = switch (directive) {
+      'flatpak' => ('flatpak', ['uninstall', '-y', item]),
+      'cask' => ('brew', ['uninstall', '--cask', item]),
+      _ => ('brew', ['uninstall', item]),
+    };
     while (true) {
       _write(
         "Action for unmanaged $kind '$item'? "
@@ -298,8 +365,8 @@ class BrewfileUpkeeper implements Upkeeper {
       final choice = _readLine();
       switch (choice) {
         case 'r':
-          _writeln('Running: brew ${uninstallArgs.join(' ')}');
-          final res = await _processRunner('brew', uninstallArgs);
+          _writeln('Running: $uninstallExec ${uninstallArgs.join(' ')}');
+          final res = await _processRunner(uninstallExec, uninstallArgs);
           if (res.exitCode == 0) {
             _writeln("Removed '$item'");
           } else {
@@ -343,15 +410,18 @@ class BrewfileUpkeeper implements Upkeeper {
     required ({File shared, File os}) files,
   }) async {
     if (items.isEmpty) return;
-    final baseInstallArgs = directive == 'cask'
-        ? const ['install', '--cask']
-        : const ['install'];
+    final (installExec, baseInstallArgs) = switch (directive) {
+      'flatpak' => ('flatpak', const ['install', '-y', 'flathub']),
+      'cask' => ('brew', const ['install', '--cask']),
+      _ => ('brew', const ['install']),
+    };
     _writeln(header);
     for (final item in items) {
       await _triageMissingItem(
         item,
         kind: kind,
         directive: directive,
+        installExec: installExec,
         baseInstallArgs: baseInstallArgs,
         files: files,
       );
@@ -363,6 +433,7 @@ class BrewfileUpkeeper implements Upkeeper {
     String item, {
     required String kind,
     required String directive,
+    required String installExec,
     required List<String> baseInstallArgs,
     required ({File shared, File os}) files,
   }) async {
@@ -374,8 +445,8 @@ class BrewfileUpkeeper implements Upkeeper {
       switch (choice) {
         case 'i':
           final installArgs = [...baseInstallArgs, item];
-          _writeln('Running: brew ${installArgs.join(' ')}');
-          await _processRunner('brew', installArgs);
+          _writeln('Running: $installExec ${installArgs.join(' ')}');
+          await _processRunner(installExec, installArgs);
           return;
         case 'r':
           _removeFromBrewfile(files.shared, '$directive "$item"');
@@ -423,12 +494,12 @@ class BrewfileUpkeeper implements Upkeeper {
       }
       tempBrewfile.writeAsStringSync(buffer.toString());
 
-      final bundleArgs = [
-        'bundle',
-        '--file=${tempBrewfile.path}',
-        if (cleanup) '--force-cleanup',
-      ];
+      final bundleArgs = ['bundle', '--file=${tempBrewfile.path}'];
       final bundleProc = await _processRunner('brew', bundleArgs);
+      if (verbose) {
+        final bundleOut = bundleProc.stdout.toString().trim();
+        if (bundleOut.isNotEmpty) _writeln(bundleOut);
+      }
       if (bundleProc.exitCode != 0) {
         return UpkeepResult(
           upkeeperId: id,
@@ -437,6 +508,30 @@ class BrewfileUpkeeper implements Upkeeper {
           message: 'brew bundle failed with exit code ${bundleProc.exitCode}',
           errorMessage: bundleProc.stderr.toString(),
         );
+      }
+
+      if (cleanup) {
+        final cleanupArgs = [
+          'bundle',
+          'cleanup',
+          '--file=${tempBrewfile.path}',
+          '--force',
+          '--no-vscode',
+        ];
+        final cleanupProc = await _processRunner('brew', cleanupArgs);
+        final cleanupOut = cleanupProc.stdout.toString().trim();
+        if (cleanupOut.isNotEmpty) _writeln(cleanupOut);
+        if (cleanupProc.exitCode != 0) {
+          return UpkeepResult(
+            upkeeperId: id,
+            displayName: displayName,
+            success: false,
+            message:
+                'brew bundle cleanup failed with exit code '
+                '${cleanupProc.exitCode}',
+            errorMessage: cleanupProc.stderr.toString(),
+          );
+        }
       }
 
       return UpkeepResult(
