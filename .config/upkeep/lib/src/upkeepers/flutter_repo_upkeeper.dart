@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 typedef FlutterRepoProcessRunner = Future<ProcessResult> Function(
@@ -19,7 +20,7 @@ class FlutterRepoUpkeeper implements Upkeeper {
     FlutterRepoProcessRunner? processRunner,
     Directory? overrideFlutterDir,
     DateTime Function()? nowProvider,
-  }) : _processRunner = processRunner ?? Process.run,
+  }) : _processRunner = processRunner ?? defaultProcessRunner,
        _flutterDirOverride = overrideFlutterDir,
        _nowProvider = nowProvider ?? DateTime.now;
 

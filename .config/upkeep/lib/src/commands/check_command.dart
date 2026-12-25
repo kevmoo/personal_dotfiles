@@ -74,6 +74,10 @@ class CheckCommand extends Command<int> {
 
     if (isInteractive) {
       final brewfileUpkeeper = BrewfileUpkeeper();
+      if (!await brewfileUpkeeper.isSupported()) {
+        print('Homebrew Brewfile triage is not supported on this host.');
+        return 0;
+      }
       await brewfileUpkeeper.triageInteractive();
       return 0;
     }

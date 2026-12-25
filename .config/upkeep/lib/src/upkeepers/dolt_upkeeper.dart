@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class DoltUpkeeper implements Upkeeper {
@@ -29,7 +30,7 @@ class DoltUpkeeper implements Upkeeper {
     if (runner != null) {
       return runner(executable, arguments);
     }
-    return Process.run(executable, arguments);
+    return defaultProcessRunner(executable, arguments);
   }
 
   @override
@@ -43,12 +44,7 @@ class DoltUpkeeper implements Upkeeper {
   String _doltPath() =>
       doltPathOverride ?? p.join(_homeDir(), 'go', 'bin', 'dolt');
 
-  bool _isCloudtop() {
-    if (isCloudtopOverride != null) return isCloudtopOverride!;
-    return Platform.isLinux &&
-        (Directory('/google/src').existsSync() ||
-            File('/etc/glinux-release').existsSync());
-  }
+  bool _isCloudtop() => isCloudtopHost(override: isCloudtopOverride);
 
   @override
   Future<bool> isSupported() async {
@@ -87,13 +83,23 @@ class DoltUpkeeper implements Upkeeper {
     try {
       final result = await _runProcess(_doltPath(), ['version']);
       final output = result.stdout.toString() + result.stderr.toString();
+      if (result.exitCode != 0) {
+        return UpkeepStatus(
+          upkeeperId: id,
+          displayName: displayName,
+          state: UpkeepState.error,
+          summary: 'Dolt version check failed (exit code ${result.exitCode})',
+          errorMessage: output.trim(),
+        );
+      }
       finding = _doltVersionFinding(output);
     } catch (e) {
       return UpkeepStatus(
         upkeeperId: id,
         displayName: displayName,
-        state: UpkeepState.upToDate,
-        summary: 'Dolt: Error running version check ($e)',
+        state: UpkeepState.error,
+        summary: 'Dolt: Error running version check',
+        errorMessage: e.toString(),
       );
     }
 
@@ -128,18 +134,53 @@ class DoltUpkeeper implements Upkeeper {
       );
     }
 
-    var res = await _runProcess('go', [
-      'install',
-      'github.com/dolthub/dolt/go/cmd/dolt@latest',
-    ]);
-    if (res.exitCode != 0) {
+    ProcessResult? res;
+    String? goError;
+    try {
+      res = await _runProcess('go', [
+        'install',
+        'github.com/dolthub/dolt/go/cmd/dolt@latest',
+      ]);
+      if (res.exitCode != 0) {
+        goError = res.stderr.toString().trim();
+      }
+    } catch (e) {
+      goError = e.toString();
+    }
+
+    if (res == null || res.exitCode != 0) {
+      final isLinuxX64 =
+          Platform.isLinux && Platform.version.contains('linux_x64');
+      if (!isLinuxX64) {
+        final error =
+            'go install failed ($goError) and binary fallback is Linux x64 only';
+        return UpkeepResult(
+          upkeeperId: id,
+          displayName: displayName,
+          success: false,
+          message: 'Failed to upgrade: $error',
+          errorMessage: error,
+        );
+      }
+      final doltPath = _doltPath();
       res = await _runProcess('bash', [
         '-c',
-        'mkdir -p "\$(dirname ${_doltPath()})" && curl -sL https://github.com/dolthub/dolt/releases/latest/download/dolt-linux-amd64.tar.gz | tar -xz -C /tmp && install -m 755 /tmp/dolt-linux-amd64/bin/dolt ${_doltPath()} && rm -rf /tmp/dolt-linux-amd64',
+        'set -euo pipefail; '
+            'tmp=\$(mktemp -d); trap "rm -rf \\"\$tmp\\"" EXIT; '
+            'mkdir -p "\$(dirname "\$1")"; '
+            'curl -fsSL https://github.com/dolthub/dolt/releases/latest/download/dolt-linux-amd64.tar.gz '
+            '| tar -xz -C "\$tmp"; '
+            'install -m 755 "\$tmp/dolt-linux-amd64/bin/dolt" "\$1"',
+        '--',
+        doltPath,
       ]);
     }
     if (res.exitCode != 0) {
-      final error = 'Dolt upgrade failed: ${res.stderr}';
+      final fallbackErr = res.stderr.toString().trim();
+      final error = [
+        if (goError != null && goError.isNotEmpty) 'go install: $goError',
+        if (fallbackErr.isNotEmpty) 'binary fallback: $fallbackErr',
+      ].join('; ');
       return UpkeepResult(
         upkeeperId: id,
         displayName: displayName,

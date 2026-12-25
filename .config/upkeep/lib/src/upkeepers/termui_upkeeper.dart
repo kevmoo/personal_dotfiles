@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 typedef _ReleaseInfo = ({Version version, String tag});
@@ -29,7 +30,7 @@ class TermuiUpkeeper implements Upkeeper {
     this.homeDirOverride,
     this.isLinuxOverride,
     this.healthzChecker,
-  }) : _processRunner = processRunner ?? Process.run;
+  }) : _processRunner = processRunner ?? defaultProcessRunner;
 
   @override
   String get id => 'termui';
@@ -306,10 +307,15 @@ class TermuiUpkeeper implements Upkeeper {
     _deleteIfExists(serverBak);
     _deleteIfExists(casterBak);
 
-    if (serverDir.existsSync()) serverDir.renameSync(serverBak.path);
-    serverNew.renameSync(serverDir.path);
-    if (casterDir.existsSync()) casterDir.renameSync(casterBak.path);
-    casterNew.renameSync(casterDir.path);
+    try {
+      if (serverDir.existsSync()) serverDir.renameSync(serverBak.path);
+      serverNew.renameSync(serverDir.path);
+      if (casterDir.existsSync()) casterDir.renameSync(casterBak.path);
+      casterNew.renameSync(casterDir.path);
+    } catch (e) {
+      await _rollbackSwap(installDir);
+      return 'Swap failed ($e) (rolled back to previous version)';
+    }
 
     final startError = await _startAndVerifyServices();
     if (startError != null) {
@@ -569,9 +575,16 @@ void _deleteIfExists(Directory? dir) {
 void _restoreBackup(String installDir, String name) {
   final live = Directory(p.join(installDir, name));
   final bak = Directory(p.join(installDir, '$name.bak'));
-  if (!bak.existsSync()) return;
-  _deleteIfExists(live);
-  bak.renameSync(live.path);
+  try {
+    if (!bak.existsSync()) {
+      _deleteIfExists(live);
+      return;
+    }
+    _deleteIfExists(live);
+    bak.renameSync(live.path);
+  } catch (e) {
+    warnDiagnostic('termui', 'Failed to restore backup for $name', e);
+  }
 }
 
 String _commandError(String label, ProcessResult res) {

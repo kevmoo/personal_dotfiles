@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'skills_upkeeper.dart';
 import 'upkeeper.dart';
 
@@ -172,6 +173,16 @@ class DotfilesUpkeeper implements Upkeeper {
       final pullProc = await _git(home, pullArgs);
 
       if (pullProc.exitCode != 0) {
+        if (pullArgs.contains('--rebase')) {
+          final abortProc = await _git(home, ['rebase', '--abort']);
+          if (abortProc.exitCode != 0) {
+            warnDiagnostic(
+              id,
+              'git rebase --abort exited ${abortProc.exitCode}',
+              abortProc.stderr.toString().trim(),
+            );
+          }
+        }
         return UpkeepResult(
           upkeeperId: id,
           displayName: displayName,
@@ -185,10 +196,19 @@ class DotfilesUpkeeper implements Upkeeper {
 
       final upkeepPkgDir = p.join(home, '.config', 'upkeep');
       if (Directory(upkeepPkgDir).existsSync()) {
-        await Process.run('dart', [
-          'pub',
-          'upgrade',
-        ], workingDirectory: upkeepPkgDir);
+        final pubProc = await Process.run(
+          'dart',
+          ['pub', 'upgrade'],
+          workingDirectory: upkeepPkgDir,
+          environment: extendedPathEnvironment(),
+        );
+        if (pubProc.exitCode != 0) {
+          warnDiagnostic(
+            id,
+            'dart pub upgrade in $upkeepPkgDir failed (exit ${pubProc.exitCode})',
+            pubProc.stderr.toString().trim(),
+          );
+        }
       }
 
       return UpkeepResult(

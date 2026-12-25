@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class LocalBinUpkeeper implements Upkeeper {
@@ -19,7 +20,7 @@ class LocalBinUpkeeper implements Upkeeper {
   final ProcessRunner _processRunner;
 
   LocalBinUpkeeper({this.homeDirOverride, ProcessRunner? processRunner})
-    : _processRunner = processRunner ?? Process.run;
+    : _processRunner = processRunner ?? defaultProcessRunner;
 
   @override
   String get id => 'local_bin';

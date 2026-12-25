@@ -5,6 +5,7 @@ import 'package:meta/meta.dart';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class SkillsUpkeeper implements Upkeeper {
@@ -25,7 +26,9 @@ class SkillsUpkeeper implements Upkeeper {
           executable,
           arguments,
           workingDirectory: workingDirectory,
-          environment: environment,
+          environment: environment == null
+              ? extendedPathEnvironment()
+              : {...extendedPathEnvironment(), ...environment},
         );
 
   @override
@@ -42,7 +45,7 @@ class SkillsUpkeeper implements Upkeeper {
           Directory(p.join(home, '.agents', 'skills')).existsSync() ||
           File(p.join(home, '.agents', '.skill-lock.json')).existsSync();
       if (!configured) return false;
-      final result = await Process.run('which', ['npx']);
+      final result = await _run('which', ['npx']);
       return result.exitCode == 0;
     } catch (_) {
       return false;

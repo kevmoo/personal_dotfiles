@@ -6,6 +6,7 @@ import 'package:pub_semver/pub_semver.dart';
 import 'package:yaml/yaml.dart';
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 typedef LatestVersionFetcher = Future<String?> Function(String packageName);
@@ -39,7 +40,7 @@ class DartInstallUpkeeper implements Upkeeper {
     ProcessRunner? processRunner,
     LatestVersionFetcher? versionFetcher,
     this._installDirOverride,
-  }) : _processRunner = processRunner ?? Process.run,
+  }) : _processRunner = processRunner ?? defaultProcessRunner,
        _versionFetcher = versionFetcher ?? _fetchLatestPubDevVersion;
 
   @override
@@ -86,7 +87,12 @@ class DartInstallUpkeeper implements Upkeeper {
         final latest = json['latest'] as Map<String, dynamic>?;
         return latest?['version'] as String?;
       }
-    } catch (_) {
+    } catch (e) {
+      warnDiagnostic(
+        'dart_install',
+        'Failed to query pub.dev for $packageName',
+        e,
+      );
       return null;
     } finally {
       client?.close(force: true);

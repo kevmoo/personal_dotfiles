@@ -66,6 +66,7 @@ class UpkeepRunner {
     );
 
     for (final u in selected) {
+      if (!await u.isSupported()) continue;
       final res = switch (u) {
         final BrewfileUpkeeper b => await b.update(
           verbose: verbose,
