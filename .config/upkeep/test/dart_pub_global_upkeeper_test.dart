@@ -35,7 +35,7 @@ void main() {
     });
 
     test(
-      'check returns outdated and lists manual deactivation commands',
+      'check returns needsTriage and lists manual deactivation commands',
       () async {
         final upkeeper = DartPubGlobalUpkeeper(
           processRunner: (executable, args) async {
@@ -52,7 +52,8 @@ void main() {
         );
 
         final status = await upkeeper.check();
-        check(status.state).equals(UpkeepState.outdated);
+        check(status.state).equals(UpkeepState.needsTriage);
+        check(status.actionHint).equals('upkeep update dart_pub_global');
         check(status.summary)
             .equals('Found 2 legacy global package(s): pub_release, melos');
         check(status.details)

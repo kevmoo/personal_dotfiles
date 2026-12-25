@@ -441,8 +441,12 @@ Set<String>? _collectAubeTargetsIn(Directory dir, Set<String> roots) {
   final List<FileSystemEntity> children;
   try {
     children = dir.listSync(recursive: true, followLinks: false);
-  } catch (_) {
-    return const {};
+  } on FileSystemException catch (e) {
+    stderr.writeln(
+      '[js_hygiene] Failed to scan ${dir.path} for Aube links ($e); '
+      'skipping Aube virtual-store pruning.',
+    );
+    return null;
   }
   for (final entity in children) {
     if (entity is! Link) continue;

@@ -4,13 +4,20 @@ import '../models.dart';
 
 class InteractiveSelect {
   /// Prompts user to select which outdated upkeepers to run updates for.
-  static List<String> promptSelection(List<UpkeepStatus> outdatedStatuses) {
+  static List<String> promptSelection(
+    List<UpkeepStatus> outdatedStatuses, {
+    bool? hasTerminalOverride,
+    String? Function()? inputReader,
+  }) {
     if (outdatedStatuses.isEmpty) return [];
 
-    // If non-interactive stdin, return empty unless forced
-    if (!stdioType(stdin).name.contains('terminal') &&
-        stdin.hasTerminal == false) {
-      return outdatedStatuses.map((s) => s.upkeeperId).toList();
+    // If non-interactive stdin, return empty unless forced via --yes
+    final hasTerminal = hasTerminalOverride ?? stdin.hasTerminal;
+    if (!hasTerminal) {
+      stderr.writeln(
+        'Non-interactive stdin detected; skipping updates (pass --yes to apply).',
+      );
+      return [];
     }
 
     print('\x1B[1m\x1B[36m📦 Outdated Subsystems Detected:\x1B[0m');
@@ -23,7 +30,9 @@ class InteractiveSelect {
     print('');
 
     stdout.write('Enter choices (e.g. 1,2 or a/q) [default: a]: ');
-    final input = stdin.readLineSync()?.trim().toLowerCase() ?? 'a';
+    final rawInput = inputReader != null ? inputReader() : stdin.readLineSync();
+    if (rawInput == null) return [];
+    final input = rawInput.trim().toLowerCase();
 
     if (input == 'q') return [];
     if (input == 'a' || input.isEmpty) {

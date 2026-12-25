@@ -94,10 +94,11 @@ class UpdateCommand extends Command<int> {
     final explicitJsHygiene = targets.any(
       (t) => t.toLowerCase() == 'js_hygiene',
     );
+    final explicitBrewfile = targets.any((t) => t.toLowerCase() == 'brewfile');
     final updateResults = await upkeepRunner.updateSelected(
       toUpdate,
       verbose: verbose,
-      cleanup: cleanup,
+      cleanup: cleanup && explicitBrewfile,
       cleanupJsRepos: cleanup && explicitJsHygiene,
       syncUpstreamSkills: explicitSkills,
     );
@@ -107,6 +108,9 @@ class UpdateCommand extends Command<int> {
     for (final res in updateResults) {
       final icon = res.success ? '✅' : '❌';
       print('$icon ${res.displayName}: ${res.message}');
+      if (!res.success) {
+        hadErrors = true;
+      }
       if (res.errorMessage != null && res.errorMessage!.isNotEmpty) {
         print('   Error: ${res.errorMessage}');
         hadErrors = true;

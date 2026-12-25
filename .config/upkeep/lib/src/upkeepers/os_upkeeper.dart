@@ -423,13 +423,27 @@ typedef _SectionFinding = ({List<String> issues, List<String> details});
 
 /// Interprets `gcertstatus` output.
 _SectionFinding _gcertFinding(String stdout, int exitCode) {
+  if (exitCode != 0) {
+    return (
+      issues: ['gCert ticket inactive or expired'],
+      details: ['gCert status check failed (exit code $exitCode): run gcert'],
+    );
+  }
   final match = RegExp(r'expires in (?:(\d+)h)?\s*(?:(\d+)m)?')
       .firstMatch(stdout);
 
-  if (match != null) {
+  if (match != null && (match.group(1) != null || match.group(2) != null)) {
     final hoursStr = match.group(1);
+    final minutesStr = match.group(2);
     final hours = hoursStr != null ? int.tryParse(hoursStr) ?? 0 : 0;
-    if (hours < 4 && !stdout.contains('expires in 0h 0m')) {
+    final minutes = minutesStr != null ? int.tryParse(minutesStr) ?? 0 : 0;
+    if (hours == 0 && minutes == 0) {
+      return (
+        issues: ['gCert ticket inactive or expired'],
+        details: [stdout.trim()],
+      );
+    }
+    if (hours < 4) {
       return (
         issues: ['gCert ticket expiring soon (${hours}h remaining)'],
         details: [stdout.trim()],
@@ -440,12 +454,6 @@ _SectionFinding _gcertFinding(String stdout, int exitCode) {
       details: [
         'gCert status: ${stdout.trim().split("\n").firstWhere((l) => l.contains('expires in'), orElse: () => 'OK')}',
       ],
-    );
-  }
-  if (exitCode != 0) {
-    return (
-      issues: ['gCert ticket inactive or expired'],
-      details: ['gCert status check failed (exit code $exitCode): run gcert'],
     );
   }
   return (issues: const [], details: const []);
