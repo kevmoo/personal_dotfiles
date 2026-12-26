@@ -80,7 +80,16 @@ class GuacamoleUpkeeper implements Upkeeper {
 
       final List<dynamic> jsonList;
       try {
-        jsonList = jsonDecode(output) as List<dynamic>;
+        final decoded = jsonDecode(output);
+        if (decoded == null) {
+          jsonList = const [];
+        } else if (decoded is List<dynamic>) {
+          jsonList = decoded;
+        } else {
+          throw FormatException(
+            'Expected JSON array or null, got ${decoded.runtimeType}',
+          );
+        }
       } catch (e) {
         return UpkeepStatus(
           upkeeperId: id,
@@ -91,7 +100,21 @@ class GuacamoleUpkeeper implements Upkeeper {
         );
       }
 
-      final (:outdatedContainers, :details) = _classifyContainers(jsonList);
+      final (:outdatedContainers, :failedContainers, :details) =
+          _classifyContainers(jsonList);
+
+      if (failedContainers.isNotEmpty) {
+        return UpkeepStatus(
+          upkeeperId: id,
+          displayName: displayName,
+          state: UpkeepState.error,
+          summary: 'Update check failed for: ${failedContainers.join(', ')}',
+          details: details,
+          errorMessage:
+              'Unexpected or failed podman auto-update status for: '
+              '${failedContainers.join(', ')}',
+        );
+      }
 
       if (outdatedContainers.isNotEmpty) {
         return UpkeepStatus(
@@ -125,6 +148,10 @@ class GuacamoleUpkeeper implements Upkeeper {
   Future<UpkeepResult> update({bool verbose = false}) async {
     try {
       final res = await _runProcess('podman', ['auto-update']);
+      final output = res.stdout.toString().trim();
+      if (verbose && output.isNotEmpty) {
+        stdout.writeln(output);
+      }
       if (res.exitCode == 0) {
         return UpkeepResult(
           upkeeperId: id,
@@ -155,28 +182,52 @@ class GuacamoleUpkeeper implements Upkeeper {
   }
 }
 
-/// Classifies `podman auto-update --dry-run` entries into outdated container
-/// names and per-container detail lines.
-({List<String> outdatedContainers, List<String> details}) _classifyContainers(
-  List<dynamic> jsonList,
-) {
+/// Returns whether a `podman auto-update` entry belongs to the Guacamole stack.
+bool _isGuacamoleContainer(String unit, String containerName) =>
+    unit.toLowerCase().startsWith('guac') ||
+    containerName.toLowerCase().startsWith('guac');
+
+/// Classifies `podman auto-update --dry-run` entries for Guacamole stack
+/// containers into outdated names, failed/unexpected names, and detail lines.
+({
+  List<String> outdatedContainers,
+  List<String> failedContainers,
+  List<String> details,
+})
+_classifyContainers(List<dynamic> jsonList) {
   final outdatedContainers = <String>[];
+  final failedContainers = <String>[];
   final details = <String>[];
 
   for (final item in jsonList) {
     if (item is! Map<String, dynamic>) continue;
+    final unit = item['Unit'] as String? ?? '';
     final containerName = item['ContainerName'] as String? ?? '';
     if (containerName.isEmpty) continue;
+    if (!_isGuacamoleContainer(unit, containerName)) continue;
 
     final image = item['Image'] as String? ?? '';
     final updated = item['Updated'] as String? ?? '';
     if (updated == 'pending' || updated == 'true') {
       outdatedContainers.add(containerName);
       details.add('Container "$containerName" ($image) update is available');
-    } else {
+    } else if (updated == 'false' || updated == 'up-to-date') {
       details.add('Container "$containerName" ($image) is up to date');
+    } else if (updated == 'failed') {
+      failedContainers.add(containerName);
+      details.add('Container "$containerName" ($image) update check failed');
+    } else {
+      failedContainers.add(containerName);
+      details.add(
+        'Container "$containerName" ($image) has unexpected status: '
+        '${updated.isEmpty ? '<empty>' : updated}',
+      );
     }
   }
 
-  return (outdatedContainers: outdatedContainers, details: details);
+  return (
+    outdatedContainers: outdatedContainers,
+    failedContainers: failedContainers,
+    details: details,
+  );
 }

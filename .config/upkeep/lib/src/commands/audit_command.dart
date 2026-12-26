@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:args/command_runner.dart';
+import 'package:meta/meta.dart';
 import 'package:pubspec_parse/pubspec_parse.dart';
 
 class AuditCommand extends Command<int> {
@@ -44,7 +45,7 @@ class AuditCommand extends Command<int> {
     }
 
     final rows = await _collectRows(targetDir, sync: sync);
-    final output = _renderReport(rows);
+    final output = _renderReport(rows, targetPath: targetPath);
     print(output);
 
     if (writeReadme) {
@@ -258,7 +259,10 @@ int _statusPriority(String status) {
 }
 
 /// Renders the audit rows as the markdown workspace report.
-String _renderReport(List<Map<String, String>> rows) {
+String _renderReport(
+  List<Map<String, String>> rows, {
+  required String targetPath,
+}) {
   final buffer = StringBuffer()
     ..writeln('# kevmoo Repositories & Workspace Layout')
     ..writeln()
@@ -268,7 +272,7 @@ String _renderReport(List<Map<String, String>> rows) {
       '* **Scope**: Public repositories under [github.com/kevmoo](https://github.com/kevmoo) containing Dart code, alongside local development workspaces.',
     )
     ..writeln(
-      '* **Workspace Organization**: Personal repositories are consolidated under [~/github/kevmoo](file:///usr/local/google/home/kevmoo/github/kevmoo).',
+      '* **Workspace Organization**: Personal repositories are consolidated under [~/github/kevmoo](file://$targetPath).',
     )
     ..writeln()
     ..writeln('---')
@@ -283,7 +287,7 @@ String _renderReport(List<Map<String, String>> rows) {
   for (final r in rows) {
     final name = r['name']!;
     final locLink = '[$name](file://${r['path']!})';
-    final remLink = _remoteLink(r['remote']!, name);
+    final remLink = formatRemoteLink(r['remote']!, name);
     buffer.writeln(
       '| $locLink | $remLink | ${r['sdk']!} | ${r['date']!} | ${r['status']!} |',
     );
@@ -294,11 +298,19 @@ String _renderReport(List<Map<String, String>> rows) {
 }
 
 /// Markdown link for the remote column; `'None'` passes through.
-String _remoteLink(String remote, String name) {
+@visibleForTesting
+String formatRemoteLink(String remote, String name) {
   if (remote == 'None') return 'None';
   var cleanUrl = remote.replaceAll('git@github.com:', 'https://github.com/');
   if (cleanUrl.endsWith('.git')) {
     cleanUrl = cleanUrl.substring(0, cleanUrl.length - 4);
   }
-  return '[kevmoo/$name]($cleanUrl)';
+  final uri = Uri.tryParse(cleanUrl);
+  final segments = uri != null && uri.host.isNotEmpty
+      ? uri.pathSegments.where((s) => s.isNotEmpty).toList()
+      : const <String>[];
+  final label = segments.length >= 2
+      ? '${segments[segments.length - 2]}/${segments.last}'
+      : name;
+  return '[$label]($cleanUrl)';
 }

@@ -33,8 +33,9 @@ class VscodeUpkeeper implements Upkeeper {
 
   @override
   Future<bool> isSupported() async {
-    if (_isCloudtop()) return false;
+    if (_isCloudtop() || (isMacOverride ?? Platform.isMacOS)) return false;
     final home = _homeDir();
+    if (_getEditorPaths(home).isEmpty) return false;
     final settings = File(
       p.join(home, '.config', 'vscode-shared', 'settings.json'),
     );

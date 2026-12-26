@@ -48,36 +48,37 @@ Registered in `lib/src/runner.dart` (`UpkeepRunner`). Each is gated by
 flowchart TD
     A[upkeep command] --> B[UpkeepRunner]
     B -->|Future.wait, isSupported| C[Upkeepers]
-    C --> C1[brew / brewfile]
-    C --> C2[mise]
-    C --> C3[dotfiles]
-    C --> C4[skills]
-    C --> C5[dart_install]
-    C --> C6[os]
-    C --> C7[dolt / guacamole / termui / vscode]
+    C --> C1[brew / brewfile / mise / js_hygiene]
+    C --> C2[dart_install / dart_pub_global / flutter-repo-outdated]
+    C --> C3[dotfiles / dotfiles-corp / local_bin / skills]
+    C --> C4[os]
+    C --> C5[dolt / guacamole / termui / vscode]
 ```
 
-| ID             | Purpose                                                                                                                                                                                                                                                                                             |
-| :------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `brew`         | Homebrew packages — audits installed vs. expected, flags orphaned `lib/node_modules` when Homebrew has no `node` formula, runs `brew upgrade` / `brew cleanup` (automatically skipped on cloudtop).                                                                                                 |
-| `brewfile`     | Reconciles `~/.config/brew/Brewfile.shared` + `Brewfile.mac` / `Brewfile.linux` (automatically skipped on cloudtop).                                                                                                                                                                                |
-| `mise`         | Checks `mise outdated --json`, `mise ls --prunable --json`, and `mise audit --json`; runs `mise upgrade`, `mise prune -y`, and `mise cache prune`.                                                                                                                                                  |
-| `js_hygiene`   | Two-tier Node/JS hygiene — auto-cleans aged `~/.npm/_npx`, unreachable `~/.cache/aube/virtual-store`, and dangling `mise` `npm-*` symlinks; triages orphaned `~/.yarn`, lagging bundled `npm`, and dormant `~/github/**/node_modules` (`upkeep update js_hygiene --cleanup` reaps gitignored ones). |
-| `dotfiles`     | `git fetch` on `personal_dotfiles`; pulls (`--ff-only` when not ahead, `--rebase --autostash` when local edits match `@{u}`) and reconciles skill symlinks.                                                                                                                                         |
-| `local_bin`    | Audits `~/.local/bin` for untracked scripts/binaries and broken symlinks against `~/.dotfiles`, `~/.dotfiles-corp`, and `~/.config/upkeep/local_bin_allowlist*`.                                                                                                                                    |
-| `skills`       | Compares `.skill-lock.json` hashes to source repo trees via `gh api` (`needsTriage`); routine `update` reconciles symlinks only, while explicit `upkeep update skills` runs `npx skills update` in an ephemeral `npm_config_cache`.                                                                 |
-| `dart_install` | Audits `dart install` app bundles (hosted / git / path) against pub.dev, `git ls-remote`, or the local checkout, and reinstalls outdated ones. This is what keeps `kscripts` current.                                                                                                               |
-| `os`           | OS updates — e.g. `ujust update` on home Linux (`ostree`); on gLinux/cloudtop checks `gcertstatus`, `/var/run/reboot-required`, and `apt list --upgradable` (`~0.76s`), updating via `sudo apt-get upgrade -y`; no-op on macOS.                                                                     |
-| `dolt`         | Dolt binary upkeep (`~/go/bin/dolt`). On cloudtop, dynamically bypasses Homebrew checks and installs/upgrades directly via `go install`.                                                                                                                                                            |
-| `guacamole`    | Apache Guacamole (personal Linux host).                                                                                                                                                                                                                                                             |
-| `termui`       | TermUI Cast & `fterm` (`~/.local/share/termui-cast/` on Linux) — tracks latest stable `fterm-v*` release on `jtmcdole/termui`, reports FYI commits behind `main`, and swaps release tarballs with rollback.                                                                                         |
-| `vscode`       | VS Code extension and settings symlink updates (automatically skipped on cloudtop).                                                                                                                                                                                                                 |
+| ID                      | Purpose                                                                                                                                                                                                                                                                                             |
+| :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brew`                  | Homebrew packages — audits installed vs. expected, flags orphaned `lib/node_modules` when Homebrew has no `node` formula, runs `brew upgrade` / `brew cleanup` (automatically skipped on cloudtop).                                                                                                 |
+| `brewfile`              | Reconciles `~/.config/brew/Brewfile.shared` + `Brewfile.mac` / `Brewfile.linux` (automatically skipped on cloudtop).                                                                                                                                                                                |
+| `mise`                  | Checks `mise outdated --json`, `mise ls --prunable --json`, and `mise audit --json`; runs `mise upgrade`, `mise prune -y`, and `mise cache prune`.                                                                                                                                                  |
+| `js_hygiene`            | Two-tier Node/JS hygiene — auto-cleans aged `~/.npm/_npx`, unreachable `~/.cache/aube/virtual-store`, and dangling `mise` `npm-*` symlinks; triages orphaned `~/.yarn`, lagging bundled `npm`, and dormant `~/github/**/node_modules` (`upkeep update js_hygiene --cleanup` reaps gitignored ones). |
+| `dart_install`          | Audits `dart install` app bundles (hosted / git / path) against pub.dev, `git ls-remote`, or the local checkout, and reinstalls outdated ones. Runs before `dotfiles` so updated binaries land ahead of new shims.                                                                                  |
+| `dotfiles`              | `git fetch` on `personal_dotfiles`; pulls (`--ff-only` when not ahead, `--rebase --autostash` when local edits match `@{u}`) and reconciles skill symlinks.                                                                                                                                         |
+| `dotfiles-corp`         | Private corp dotfiles bare repo (`~/.dotfiles-corp`, gLinux/cloudtop only) — checks dirty state, upstream sync, and optional `~/.local/bin/dotcorp-upkeep-hook`; updates via `git pull --rebase`, `git push`, and hook update.                                                                      |
+| `local_bin`             | Audits `~/.local/bin` for untracked scripts/binaries and broken symlinks against `~/.dotfiles`, `~/.dotfiles-corp`, and `~/.config/upkeep/local_bin_allowlist*`.                                                                                                                                    |
+| `guacamole`             | Apache Guacamole (personal Linux host).                                                                                                                                                                                                                                                             |
+| `termui`                | TermUI Cast & `fterm` (`~/.local/share/termui-cast/` on Linux) — tracks latest stable `fterm-v*` release on `jtmcdole/termui`, reports FYI commits behind `main`, and swaps release tarballs with rollback.                                                                                         |
+| `skills`                | Compares `.skill-lock.json` hashes to source repo trees via `gh api` (`needsTriage`); routine `update` reconciles symlinks only, while explicit `upkeep update skills` runs `npx skills update` in an ephemeral `npm_config_cache`.                                                                 |
+| `dart_pub_global`       | Audits legacy `dart pub global list` packages (`needsTriage`), recommending migration to `dart install`; `upkeep update dart_pub_global` deactivates them.                                                                                                                                          |
+| `flutter-repo-outdated` | Tracks the local Flutter git checkout (`FLUTTER_ROOT`/`FLUTTER_HOME`, `PATH`, or `~/github/flutter`) against `origin/master` or `origin/main`; updates via `git pull --ff-only` and runs `flutter doctor`.                                                                                          |
+| `os`                    | OS updates — `ujust update` on home Linux (`ostree`); on gLinux/cloudtop checks `gcertstatus`, `/var/run/reboot-required`, and `glinux-updater --check`, updating via `gcert` and `sudo glinux-updater -vF`; skipped on macOS.                                                                      |
+| `dolt`                  | Dolt binary upkeep (`~/go/bin/dolt`). On cloudtop, dynamically bypasses Homebrew checks and installs/upgrades directly via `go install`.                                                                                                                                                            |
+| `vscode`                | VS Code extension and settings symlink updates (automatically skipped on cloudtop).                                                                                                                                                                                                                 |
 
-> Several upkeepers (`guacamole`, `termui`, `dolt`, `os`, `skills`, `vscode`)
-> are specific to this author's setup. `isSupported()` dynamically hides them on
-> hosts where they don't apply (for example, `brew`, `brewfile`, and `vscode`
-> skip when running on cloudtop/gLinux, while `dolt` adapts to use `go install`
-> directly).
+> Several upkeepers (`dotfiles-corp`, `guacamole`, `termui`, `dolt`, `os`,
+> `skills`, `vscode`) are specific to this author's setup. `isSupported()`
+> dynamically hides them on hosts where they don't apply (for example, `brew`,
+> `brewfile`, and `vscode` skip when running on cloudtop/gLinux, while `dolt`
+> adapts to use `go install` directly).
 
 ---
 
@@ -85,27 +86,36 @@ flowchart TD
 
 `upkeep` uses a subcommand interface (`package:args` `CommandRunner`).
 
-| Command            | Description                                                   |
-| :----------------- | :------------------------------------------------------------ |
-| `upkeep check`     | Non-destructive status scan; renders a status table.          |
-| `upkeep update`    | Checks status, then applies updates (interactive by default). |
-| `upkeep triage`    | Interactive Brewfile package management.                      |
-| `upkeep list`      | Lists registered upkeepers and host-support status.           |
-| `upkeep --version` | Prints the version.                                           |
+| Command            | Description                                                                        |
+| :----------------- | :--------------------------------------------------------------------------------- |
+| `upkeep check`     | Non-destructive status scan; renders a status table.                               |
+| `upkeep update`    | Checks status, then applies updates (interactive by default).                      |
+| `upkeep audit`     | Audits sync and branch status of local git repos (defaults to `~/github/kevmoo`).  |
+| `upkeep triage`    | Interactive Brewfile package management.                                           |
+| `upkeep list`      | Lists registered upkeepers and host-support status.                                |
+| `upkeep --version` | Prints the version.                                                                |
 
 **`check` flags:** `--json` (machine-readable output), `-i`/`--interactive`,
 `-k`/`--keeper <id,…>`, plus positional IDs. **`update` flags:** `-y`/`--yes`
 (apply all outdated non-interactively), `-k`/`--keeper <id,…>`, `--verbose`,
-`--cleanup` (Brewfile), plus positional IDs.
+`--cleanup` (removes unmanaged Brewfile packages when targeting `brewfile`, or
+dormant gitignored repo `node_modules` when targeting `js_hygiene`), plus
+positional IDs. **`audit` flags:** `-s`/`--sync` (fast-forward pull tracking
+branch if behind), `-w`/`--write` (write results table to `<dir>/README.md`),
+plus optional positional `<dir>`. **`list` flags:** `--json` (machine-readable
+output).
 
 ```bash
-upkeep check                 # status table for all supported upkeepers
-upkeep check --json          # machine-readable status (for agents)
-upkeep check brew mise       # only these; also: upkeep check -k brew,mise
-upkeep update                # interactive multi-select of outdated items
-upkeep update --yes          # update everything outdated, no prompts
-upkeep update brew           # update a specific upkeeper
-upkeep list                  # registered upkeepers + support status
+upkeep check                         # status table for all supported upkeepers
+upkeep check --json                  # machine-readable status (for agents)
+upkeep check brew mise               # only these; also: upkeep check -k brew,mise
+upkeep update                        # interactive multi-select of outdated items
+upkeep update --yes                  # update everything outdated, no prompts
+upkeep update brew                   # update a specific upkeeper
+upkeep update brewfile --cleanup     # remove unmanaged Brewfile packages
+upkeep update js_hygiene --cleanup   # reap dormant gitignored repo node_modules
+upkeep audit --sync                  # audit ~/github/kevmoo and ff-pull behind repos
+upkeep list --json                   # registered upkeepers + support status as JSON
 ```
 
 ### `upkeep check --json` sample
@@ -166,8 +176,10 @@ upkeep list                  # registered upkeepers + support status
 │   └── src/
 │       ├── models.dart
 │       ├── runner.dart
+│       ├── utils.dart
 │       ├── commands/
 │       │   ├── commands.dart
+│       │   ├── audit_command.dart
 │       │   ├── check_command.dart
 │       │   ├── update_command.dart
 │       │   ├── triage_command.dart
@@ -181,14 +193,19 @@ upkeep list                  # registered upkeepers + support status
 │           ├── brew_upkeeper.dart
 │           ├── brewfile_upkeeper.dart
 │           ├── mise_upkeeper.dart
-│           ├── dotfiles_upkeeper.dart
-│           ├── skills_upkeeper.dart
+│           ├── js_hygiene_upkeeper.dart
 │           ├── dart_install_upkeeper.dart
-│           ├── os_upkeeper.dart
-│           ├── dolt_upkeeper.dart
+│           ├── dotfiles_upkeeper.dart
+│           ├── dotfiles_corp_upkeeper.dart
+│           ├── local_bin_upkeeper.dart
 │           ├── guacamole_upkeeper.dart
 │           ├── termui_upkeeper.dart
+│           ├── skills_upkeeper.dart
+│           ├── dart_pub_global_upkeeper.dart
+│           ├── flutter_repo_upkeeper.dart
+│           ├── os_upkeeper.dart
+│           ├── dolt_upkeeper.dart
 │           └── vscode_upkeeper.dart
 └── test/
-    └── upkeep_test.dart
+    └── *_test.dart
 ```

@@ -68,6 +68,39 @@ void main() {
       check(status.details).contains('  • dhttpd: 4.3.0 -> 4.4.0');
     });
 
+    test(
+      'check does not mark newer or prerelease hosted packages as outdated',
+      () async {
+        Directory(
+          '${tempInstallDir.path}/app-bundles/dhttpd/hosted/4.4.0-dev.1',
+        ).createSync(recursive: true);
+        Directory('${tempInstallDir.path}/app-bundles/other_tool/hosted/5.0.0')
+            .createSync(recursive: true);
+
+        final upkeeper = DartInstallUpkeeper(
+          installDirOverride: tempInstallDir,
+          versionFetcher: (pkg) async => '4.3.0',
+        );
+
+        final status = await upkeeper.check();
+        check(status.state).equals(UpkeepState.upToDate);
+      },
+    );
+
+    test('check falls back to string inequality when hosted version is unparseable', () async {
+      Directory('${tempInstallDir.path}/app-bundles/dhttpd/hosted/4.3.0')
+          .createSync(recursive: true);
+
+      final upkeeper = DartInstallUpkeeper(
+        installDirOverride: tempInstallDir,
+        versionFetcher: (pkg) async => 'not-a-semver',
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.outdated);
+      check(status.details).contains('  • dhttpd: 4.3.0 -> not-a-semver');
+    });
+
     test('check detects outdated git packages', () async {
       final gitDir = Directory(
         '${tempInstallDir.path}/app-bundles/kevmoo_scripts/git/b798a52a0d713b5369d02ee30600482826481146',

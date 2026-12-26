@@ -42,28 +42,81 @@ void main() {
       check(status.summary).contains('Not on master/main branch');
     });
 
+    test('check returns outdated when commits behind > 0', () async {
+      Directory(p.join(flutterDir.path, '.git')).createSync(recursive: true);
+      final fourDaysAgoSecs =
+          DateTime.now()
+              .subtract(const Duration(days: 4))
+              .millisecondsSinceEpoch ~/
+          1000;
+
+      final upkeeper = FlutterRepoUpkeeper(
+        overrideFlutterDir: flutterDir,
+        processRunner: _fakeFlutterProcessRunner(
+          commitsBehind: 5,
+          headEpochSecs: fourDaysAgoSecs,
+        ),
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.outdated);
+      check(status.summary).contains('5 commits behind origin/master');
+      check(status.summary).contains('4 days old');
+    });
+
+    test('check returns upToDate with detail when 0 commits behind and HEAD > 72 hours old', () async {
+      Directory(p.join(flutterDir.path, '.git')).createSync(recursive: true);
+      final fiveDaysAgoSecs =
+          DateTime.now()
+              .subtract(const Duration(days: 5))
+              .millisecondsSinceEpoch ~/
+          1000;
+
+      final upkeeper = FlutterRepoUpkeeper(
+        overrideFlutterDir: flutterDir,
+        processRunner: _fakeFlutterProcessRunner(
+          commitsBehind: 0,
+          headEpochSecs: fiveDaysAgoSecs,
+        ),
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.upToDate);
+      check(status.summary).contains('Up to date on master');
+      check(status.summary).contains('0 commits behind');
+      check(status.details.any((d) => d.contains('5 days old'))).isTrue;
+    });
+
     test(
-      'check returns outdated when commits behind > 0 or age > 72 hours',
+      'check logs diagnostic warning and adds detail when git fetch fails',
       () async {
         Directory(p.join(flutterDir.path, '.git')).createSync(recursive: true);
-        final fourDaysAgoSecs =
+        final warnings = <String>[];
+        diagnosticSinkOverride = warnings.add;
+        addTearDown(() => diagnosticSinkOverride = null);
+
+        final twoHoursAgoSecs =
             DateTime.now()
-                .subtract(const Duration(days: 4))
+                .subtract(const Duration(hours: 2))
                 .millisecondsSinceEpoch ~/
             1000;
 
         final upkeeper = FlutterRepoUpkeeper(
           overrideFlutterDir: flutterDir,
           processRunner: _fakeFlutterProcessRunner(
-            commitsBehind: 5,
-            headEpochSecs: fourDaysAgoSecs,
+            fetchExit: 128,
+            fetchStderr: 'fatal: could not read from remote',
+            commitsBehind: 0,
+            headEpochSecs: twoHoursAgoSecs,
           ),
         );
 
         final status = await upkeeper.check();
-        check(status.state).equals(UpkeepState.outdated);
-        check(status.summary).contains('5 commits behind origin/master');
-        check(status.summary).contains('4 days old');
+        check(status.state).equals(UpkeepState.upToDate);
+        check(warnings).isNotEmpty;
+        check(warnings.single).contains('git fetch origin master failed');
+        check(warnings.single).contains('could not read from remote');
+        check(status.details.any((d) => d.contains('git fetch failed'))).isTrue;
       },
     );
 
@@ -127,8 +180,12 @@ void main() {
       check(commands).contains('$expectedDoctorBin doctor');
     });
 
-    test('update reports failure when flutter doctor fails', () async {
+    test('update succeeds with warning when pull succeeds but flutter doctor fails', () async {
       Directory(p.join(flutterDir.path, '.git')).createSync(recursive: true);
+      final warnings = <String>[];
+      diagnosticSinkOverride = warnings.add;
+      addTearDown(() => diagnosticSinkOverride = null);
+
       final upkeeper = FlutterRepoUpkeeper(
         overrideFlutterDir: flutterDir,
         processRunner: _fakeFlutterProcessRunner(
@@ -138,9 +195,13 @@ void main() {
       );
 
       final result = await upkeeper.update();
-      check(result.success).isFalse;
-      check(result.message).contains('flutter doctor failed');
-      check(result.errorMessage).equals('doctor tool failure');
+      check(result.success).isTrue;
+      check(result.errorMessage).isNull;
+      check(result.message)
+          .contains('Updated Flutter repository on branch master');
+      check(result.message).contains('flutter doctor exited with code 1');
+      check(warnings).isNotEmpty;
+      check(warnings.single).contains('doctor tool failure');
     });
   });
 }
@@ -148,6 +209,8 @@ void main() {
 FlutterRepoProcessRunner _fakeFlutterProcessRunner({
   List<String>? commands,
   String branch = 'master',
+  int fetchExit = 0,
+  String fetchStderr = '',
   int commitsBehind = 0,
   int headEpochSecs = 0,
   String statusStdout = '',
@@ -156,6 +219,9 @@ FlutterRepoProcessRunner _fakeFlutterProcessRunner({
 }) {
   return (executable, args) async {
     commands?.add('$executable ${args.join(' ')}');
+    if (args.contains('fetch')) {
+      return ProcessResult(0, fetchExit, '', fetchStderr);
+    }
     if (args.contains('status')) return ProcessResult(0, 0, statusStdout, '');
     if (args.contains('rev-parse')) return ProcessResult(0, 0, '$branch\n', '');
     if (args.contains('rev-list')) {

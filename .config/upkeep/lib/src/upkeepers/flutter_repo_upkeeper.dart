@@ -166,7 +166,7 @@ class FlutterRepoUpkeeper implements Upkeeper {
         );
       }
 
-      await _processRunner('git', [
+      final fetchRes = await _processRunner('git', [
         '-C',
         repoDir.path,
         'fetch',
@@ -174,11 +174,22 @@ class FlutterRepoUpkeeper implements Upkeeper {
         'origin',
         branch,
       ]);
+      String? fetchWarning;
+      if (fetchRes.exitCode != 0) {
+        final fetchErr = fetchRes.stderr.toString().trim();
+        warnDiagnostic(
+          id,
+          'git fetch origin $branch failed (exit code ${fetchRes.exitCode})',
+          fetchErr.isNotEmpty ? fetchErr : null,
+        );
+        fetchWarning =
+            'git fetch failed (exit code ${fetchRes.exitCode}); comparing against local origin/$branch ref.';
+      }
 
       final behind = await _commitsBehind(repoDir, branch);
       final age = await _headAge(repoDir);
 
-      if (behind > 0 || age.hours > 72) {
+      if (behind > 0) {
         return UpkeepStatus(
           upkeeperId: id,
           displayName: displayName,
@@ -186,6 +197,7 @@ class FlutterRepoUpkeeper implements Upkeeper {
           summary:
               '$branch is $behind commit${behind == 1 ? '' : 's'} behind origin/$branch (${age.label} old)',
           details: [
+            ?fetchWarning,
             'Branch $branch is trailing origin/$branch by $behind commit(s).',
             'Local checkout HEAD commit is ${age.label} old.',
           ],
@@ -198,6 +210,11 @@ class FlutterRepoUpkeeper implements Upkeeper {
         state: UpkeepState.upToDate,
         summary:
             'Up to date on $branch (0 commits behind, HEAD is ${age.label} old)',
+        details: [
+          ?fetchWarning,
+          if (age.hours > 72)
+            'Local checkout HEAD commit is ${age.label} old (0 commits behind origin/$branch).',
+        ],
       );
     } catch (e) {
       return UpkeepStatus(
@@ -327,15 +344,23 @@ class FlutterRepoUpkeeper implements Upkeeper {
       );
       final doctorRes = await _processRunner(flutterBin, ['doctor']);
       if (doctorRes.exitCode != 0) {
+        final doctorDetail = doctorRes.stderr.toString().trim().isNotEmpty
+            ? doctorRes.stderr.toString().trim()
+            : doctorRes.stdout.toString().trim();
+        warnDiagnostic(
+          id,
+          'flutter doctor exited with code ${doctorRes.exitCode}',
+          doctorDetail.isNotEmpty ? doctorDetail : null,
+        );
+        if (verbose && doctorDetail.isNotEmpty) {
+          stdout.writeln(doctorDetail);
+        }
         return UpkeepResult(
           upkeeperId: id,
           displayName: displayName,
-          success: false,
+          success: true,
           message:
-              'Updated Flutter repository ($target), but flutter doctor failed',
-          errorMessage: doctorRes.stderr.toString().trim().isNotEmpty
-              ? doctorRes.stderr.toString().trim()
-              : doctorRes.stdout.toString().trim(),
+              'Updated Flutter repository on branch $target (warning: flutter doctor exited with code ${doctorRes.exitCode}; run "flutter doctor" for details)',
         );
       }
 

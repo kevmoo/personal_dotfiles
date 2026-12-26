@@ -228,31 +228,49 @@ class SkillsUpkeeper implements Upkeeper {
     final lock =
         jsonDecode(lockFile.readAsStringSync()) as Map<String, dynamic>;
     final skills = lock['skills'] as Map<String, dynamic>;
-    final treesBySource = <String, Map<String, String>>{};
+    final treesBySource = <String, Map<String, String>?>{};
     final stale = <String>[];
+    var anyFailed = false;
 
     for (final MapEntry(key: name, value: entry) in skills.entries) {
       final skill = entry as Map<String, dynamic>;
       if (skill['sourceType'] != 'github') continue;
 
       final source = skill['source'] as String;
-      final trees = treesBySource[source] ?? await _fetchTreeShas(source);
-      if (trees == null) return null;
-      treesBySource[source] = trees;
+      if (!treesBySource.containsKey(source)) {
+        final fetched = await _fetchTreeShas(source);
+        treesBySource[source] = fetched;
+        if (fetched == null) {
+          anyFailed = true;
+          warnDiagnostic(
+            'skills',
+            'Failed to fetch GitHub tree for $source; skipping its skills',
+          );
+        }
+      }
+      final trees = treesBySource[source];
+      if (trees == null) continue;
 
-      final folder = p.posix.dirname(skill['skillPath'] as String);
+      final skillPath = skill['skillPath'];
+      if (skillPath is! String || skillPath.isEmpty) continue;
+
+      final folder = p.posix.dirname(skillPath);
       final upstreamHash = trees[folder];
       if (upstreamHash == null) {
-        stale.add('$name: missing from $source at $folder');
+        if (folder != '.') {
+          stale.add('$name: missing from $source at $folder');
+        }
       } else if (upstreamHash != skill['skillFolderHash']) {
         stale.add('$name: update available from $source');
       }
     }
-    return stale;
+    return stale.isEmpty && anyFailed ? null : stale;
   }
 
   /// Maps directory paths to tree SHAs at the default branch of [source], or
   /// returns `null` when GitHub can't provide the complete tree.
+  ///
+  /// Includes the root tree SHA under `'.'` when present in the API response.
   Future<Map<String, String>?> _fetchTreeShas(String source) async {
     final result = await _run('gh', [
       'api',
@@ -264,7 +282,9 @@ class SkillsUpkeeper implements Upkeeper {
         jsonDecode(result.stdout.toString()) as Map<String, dynamic>;
     if (response['truncated'] == true) return null;
 
+    final rootSha = response['sha'];
     return {
+      if (rootSha is String) '.': rootSha,
       for (final node in response['tree'] as List<dynamic>)
         if ((node as Map<String, dynamic>)['type'] == 'tree')
           node['path'] as String: node['sha'] as String,
@@ -416,11 +436,27 @@ bool _hasExternalGeminiSkillsConfig(Directory geminiDir) {
   }
   final skillsJson = File(p.join(geminiDir.path, 'config', 'skills.json'));
   if (!skillsJson.existsSync()) return false;
-  final stripped = skillsJson.readAsStringSync().replaceAll(
-    RegExp(r'(^|\s)//.*', multiLine: true),
-    r'$1',
+  final stripped = skillsJson.readAsStringSync().replaceAllMapped(
+    RegExp(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/'),
+    (m) => m[0]!.startsWith('"') ? m[0]! : '',
   );
-  return stripped.contains('.agents/skills');
+  try {
+    final decoded = jsonDecode(stripped);
+    if (decoded is! Map<String, dynamic>) return false;
+    final entries = decoded['entries'];
+    if (entries is! List<dynamic>) return false;
+    return entries.any((entry) {
+      if (entry is! Map<String, dynamic>) return false;
+      if (entry['disabled'] == true || entry['enabled'] == false) return false;
+      final path = entry['path'];
+      if (path is! String) return false;
+      final normalized = p.posix.normalize(path);
+      return normalized == '.agents/skills' ||
+          normalized.endsWith('/.agents/skills');
+    });
+  } on FormatException {
+    return false;
+  }
 }
 
 /// Whether [link] inside [dir] is a dangling symlink targeting
