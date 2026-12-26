@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class BrewfileUpkeeper implements Upkeeper {
@@ -20,7 +21,7 @@ class BrewfileUpkeeper implements Upkeeper {
     ProcessRunner? processRunner,
     this.inputReader,
     this.outputWriter,
-  }) : _processRunner = processRunner ?? Process.run;
+  }) : _processRunner = processRunner ?? defaultProcessRunner;
 
   @override
   String get id => 'brewfile';
@@ -118,7 +119,10 @@ class BrewfileUpkeeper implements Upkeeper {
           .map((e) => e.trim())
           .where((e) => e.isNotEmpty)
           .toSet();
-    } catch (_) {
+    } on ProcessException {
+      return null;
+    } catch (e) {
+      warnDiagnostic(id, 'Failed to query installed Flatpaks', e);
       return null;
     }
   }
@@ -562,7 +566,9 @@ class BrewfileUpkeeper implements Upkeeper {
       if (tempDir != null && tempDir.existsSync()) {
         try {
           tempDir.deleteSync(recursive: true);
-        } catch (_) {}
+        } catch (e) {
+          warnDiagnostic(id, 'Failed to remove temp directory', e);
+        }
       }
     }
   }

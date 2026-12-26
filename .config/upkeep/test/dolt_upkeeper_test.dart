@@ -111,5 +111,34 @@ void main() {
       check(status.state).equals(UpkeepState.upToDate);
       check(status.summary).contains('Dolt binary is up to date');
     });
+
+    test('check returns error when dolt version exits non-zero', () async {
+      final dummyDolt = File('${tempHome.path}/dolt')
+        ..createSync(recursive: true);
+      final upkeeper = DoltUpkeeper(
+        doltPathOverride: dummyDolt.path,
+        processRunner: (executable, args) async =>
+            ProcessResult(0, 1, '', 'exec format error'),
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.error);
+      check(status.summary).contains('exit code 1');
+      check(status.errorMessage).isNotNull().contains('exec format error');
+    });
+
+    test('check returns error when dolt version throws', () async {
+      final dummyDolt = File('${tempHome.path}/dolt')
+        ..createSync(recursive: true);
+      final upkeeper = DoltUpkeeper(
+        doltPathOverride: dummyDolt.path,
+        processRunner: (executable, args) async =>
+            throw const ProcessException('dolt', ['version'], 'not executable'),
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.error);
+      check(status.errorMessage).isNotNull().contains('not executable');
+    });
   });
 }

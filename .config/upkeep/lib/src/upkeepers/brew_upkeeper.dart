@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class BrewUpkeeper implements Upkeeper {
@@ -17,7 +18,7 @@ class BrewUpkeeper implements Upkeeper {
     this.homeDirOverride,
     this.brewPrefixOverride,
     ProcessRunner? processRunner,
-  }) : _processRunner = processRunner ?? Process.run;
+  }) : _processRunner = processRunner ?? defaultProcessRunner;
 
   @override
   String get id => 'brew';
@@ -150,7 +151,9 @@ class BrewUpkeeper implements Upkeeper {
               ..addAll(formulae.dependency)
               ..addAll(casks.dependency);
           }
-        } catch (_) {}
+        } on FormatException catch (e) {
+          warnDiagnostic(id, 'Failed to parse brew outdated JSON', e);
+        }
       }
 
       final orphanNodeModules = await _checkOrphanedNodeModules();

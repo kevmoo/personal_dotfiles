@@ -1,13 +1,12 @@
-import 'dart:io';
-
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class DartPubGlobalUpkeeper implements Upkeeper {
   final ProcessRunner _processRunner;
 
   DartPubGlobalUpkeeper({ProcessRunner? processRunner})
-    : _processRunner = processRunner ?? Process.run;
+    : _processRunner = processRunner ?? defaultProcessRunner;
 
   @override
   String get id => 'dart_pub_global';

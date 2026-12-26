@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class GuacamoleUpkeeper implements Upkeeper {
@@ -21,7 +22,7 @@ class GuacamoleUpkeeper implements Upkeeper {
     if (runner != null) {
       return runner(executable, arguments);
     }
-    return Process.run(executable, arguments);
+    return defaultProcessRunner(executable, arguments);
   }
 
   @override

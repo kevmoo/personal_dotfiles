@@ -13,6 +13,10 @@ class TriageCommand extends Command<int> {
   @override
   Future<int> run() async {
     final brewfileUpkeeper = BrewfileUpkeeper();
+    if (!await brewfileUpkeeper.isSupported()) {
+      print('Homebrew Brewfile triage is not supported on this host.');
+      return 0;
+    }
     await brewfileUpkeeper.triageInteractive();
     return 0;
   }

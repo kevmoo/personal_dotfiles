@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'skills_upkeeper.dart';
 import 'upkeeper.dart';
 
@@ -31,16 +32,9 @@ class DotfilesUpkeeper implements Upkeeper {
   Future<UpkeepStatus> check() async {
     try {
       final home = _homeDir();
-      final gitDir = _gitDir();
 
       // Check working tree including untracked files in un-ignored paths (-u)
-      final statusProc = await Process.run('git', [
-        '--git-dir=$gitDir',
-        '--work-tree=$home',
-        'status',
-        '--porcelain',
-        '-u',
-      ], workingDirectory: home);
+      final statusProc = await _git(home, ['status', '--porcelain', '-u']);
       final dirtyLines = statusProc.exitCode == 0
           ? statusProc.stdout
                 .toString()
@@ -51,20 +45,10 @@ class DotfilesUpkeeper implements Upkeeper {
           : <String>[];
 
       // Fetch remote changes silently
-      await Process.run('git', [
-        '--git-dir=$gitDir',
-        '--work-tree=$home',
-        'fetch',
-      ], workingDirectory: home);
+      await _git(home, ['fetch']);
 
       // Compare HEAD vs upstream
-      final revProc = await Process.run('git', [
-        '--git-dir=$gitDir',
-        '--work-tree=$home',
-        'rev-list',
-        '--count',
-        'HEAD..@{u}',
-      ], workingDirectory: home);
+      final revProc = await _git(home, ['rev-list', '--count', 'HEAD..@{u}']);
 
       final behindCount = revProc.exitCode == 0
           ? (int.tryParse(revProc.stdout.toString().trim()) ?? 0)
@@ -126,6 +110,7 @@ class DotfilesUpkeeper implements Upkeeper {
     'git',
     ['--git-dir=${_gitDir()}', '--work-tree=$home', ...args],
     workingDirectory: home,
+    environment: extendedPathEnvironment(),
   );
 
   /// Chooses `git pull` arguments based on local working-tree and commit state:
@@ -172,6 +157,16 @@ class DotfilesUpkeeper implements Upkeeper {
       final pullProc = await _git(home, pullArgs);
 
       if (pullProc.exitCode != 0) {
+        if (pullArgs.contains('--rebase')) {
+          final abortProc = await _git(home, ['rebase', '--abort']);
+          if (abortProc.exitCode != 0) {
+            warnDiagnostic(
+              id,
+              'git rebase --abort exited ${abortProc.exitCode}',
+              abortProc.stderr.toString().trim(),
+            );
+          }
+        }
         return UpkeepResult(
           upkeeperId: id,
           displayName: displayName,
@@ -185,10 +180,19 @@ class DotfilesUpkeeper implements Upkeeper {
 
       final upkeepPkgDir = p.join(home, '.config', 'upkeep');
       if (Directory(upkeepPkgDir).existsSync()) {
-        await Process.run('dart', [
-          'pub',
-          'upgrade',
-        ], workingDirectory: upkeepPkgDir);
+        final pubProc = await Process.run(
+          'dart',
+          ['pub', 'upgrade'],
+          workingDirectory: upkeepPkgDir,
+          environment: extendedPathEnvironment(),
+        );
+        if (pubProc.exitCode != 0) {
+          warnDiagnostic(
+            id,
+            'dart pub upgrade in $upkeepPkgDir failed (exit ${pubProc.exitCode})',
+            pubProc.stderr.toString().trim(),
+          );
+        }
       }
 
       return UpkeepResult(

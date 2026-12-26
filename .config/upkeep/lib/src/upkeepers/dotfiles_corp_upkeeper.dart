@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class DotfilesCorpUpkeeper implements Upkeeper {
@@ -39,7 +40,7 @@ class DotfilesCorpUpkeeper implements Upkeeper {
     if (processRunner != null) {
       return processRunner!(executable, arguments);
     }
-    return Process.run(executable, arguments);
+    return defaultProcessRunner(executable, arguments);
   }
 
   Future<
@@ -355,6 +356,7 @@ class DotfilesCorpUpkeeper implements Upkeeper {
 
     final pullProc = await _corpGit(gitDir, home, ['pull', '--rebase']);
     if (pullProc.exitCode != 0) {
+      await _corpGit(gitDir, home, ['rebase', '--abort']);
       return _result(
         false,
         'git pull --rebase failed on private dotfiles',

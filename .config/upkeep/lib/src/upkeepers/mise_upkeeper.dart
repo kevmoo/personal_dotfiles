@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class MiseUpkeeper implements Upkeeper {
@@ -12,7 +13,7 @@ class MiseUpkeeper implements Upkeeper {
   Future<ProcessResult> _run(String executable, List<String> arguments) =>
       _customRunner != null
       ? _customRunner(executable, arguments)
-      : Process.run(executable, arguments);
+      : defaultProcessRunner(executable, arguments);
 
   @override
   String get id => 'mise';
@@ -210,7 +211,8 @@ List<String> _parsePrunable(String output) {
       }
     }
     return details;
-  } catch (_) {
+  } on FormatException catch (e) {
+    warnDiagnostic('mise', 'Failed to parse mise ls --prunable JSON', e);
     return const [];
   }
 }
@@ -247,7 +249,8 @@ List<String> _parseAudit(String output) {
       for (final MapEntry(key: toolKey, value: count) in counts.entries)
         _formatAuditEntry(toolKey, count, fixedByTool[toolKey]!),
     ];
-  } catch (_) {
+  } on FormatException catch (e) {
+    warnDiagnostic('mise', 'Failed to parse mise audit JSON', e);
     return const [];
   }
 }

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 abstract class OsStrategy {
@@ -31,7 +32,7 @@ class GlinuxOsStrategy implements OsStrategy {
     if (runner != null) {
       return runner(executable, arguments);
     }
-    return Process.run(executable, arguments);
+    return defaultProcessRunner(executable, arguments);
   }
 
   @override
@@ -61,8 +62,8 @@ class GlinuxOsStrategy implements OsStrategy {
       );
       issues.addAll(finding.issues);
       details.addAll(finding.details);
-    } catch (_) {
-      // gcertstatus executable missing or error
+    } catch (e) {
+      warnDiagnostic(upkeeperId, 'gcertstatus check failed', e);
     }
 
     // 2. Check pending reboot status
@@ -80,8 +81,8 @@ class GlinuxOsStrategy implements OsStrategy {
       );
       issues.addAll(finding.issues);
       details.addAll(finding.details);
-    } catch (_) {
-      // glinux-updater not available or error
+    } catch (e) {
+      warnDiagnostic(upkeeperId, 'glinux-updater check failed', e);
     }
 
     if (issues.isEmpty) {
@@ -202,7 +203,7 @@ class OstreeOsStrategy implements OsStrategy {
     if (runner != null) {
       return runner(executable, arguments);
     }
-    return Process.run(executable, arguments);
+    return defaultProcessRunner(executable, arguments);
   }
 
   @override

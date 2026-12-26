@@ -156,11 +156,38 @@ void main() {
       check(updateResults.first.success).isTrue;
       check(updateResults.first.upkeeperId).equals('sub1');
     });
+    test('Runner skips unsupported upkeepers in updateSelected', () async {
+      final unsupported = MockUpkeeper(
+        id: 'unsupported',
+        displayName: 'Unsupported',
+        supported: false,
+        statusToReturn: const UpkeepStatus(
+          upkeeperId: 'unsupported',
+          displayName: 'Unsupported',
+          state: UpkeepState.outdated,
+          summary: 'Outdated',
+        ),
+      );
+
+      final runner = UpkeepRunner(upkeepers: [unsupported]);
+      final updateResults = await runner.updateSelected(['unsupported']);
+      check(updateResults).isEmpty;
+    });
+
     test('Runner forwards syncUpstreamSkills to SkillsUpkeeper', () async {
+      final tempHome = await Directory.systemTemp.createTemp(
+        'runner_skills_test_',
+      );
+      addTearDown(() => tempHome.delete(recursive: true));
+      Directory('${tempHome.path}/.agents/skills').createSync(recursive: true);
+
       final calls = <List<String>>[];
       final skills = SkillsUpkeeper(
-        homeDirOverride: '/nonexistent-home-dir-for-runner-test',
+        homeDirOverride: tempHome.path,
         processRunner: (exe, args) async {
+          if (exe == 'which' && args.contains('npx')) {
+            return ProcessResult(0, 0, '/usr/bin/npx\n', '');
+          }
           calls.add([exe, ...args]);
           return ProcessResult(0, 0, '', '');
         },

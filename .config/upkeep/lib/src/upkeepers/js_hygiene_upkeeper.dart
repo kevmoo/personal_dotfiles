@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 
 import '../models.dart';
+import '../utils.dart';
 import 'upkeeper.dart';
 
 class JsHygieneUpkeeper implements Upkeeper {
@@ -41,7 +42,7 @@ class JsHygieneUpkeeper implements Upkeeper {
     this.npxMaxAge = defaultNpxMaxAge,
     this.aubeMaxAge = defaultAubeMaxAge,
     this.repoNodeModulesMaxAge = defaultRepoNodeModulesMaxAge,
-  }) : _processRunner = processRunner ?? Process.run,
+  }) : _processRunner = processRunner ?? defaultProcessRunner,
        _now = now ?? DateTime.now;
 
   @override
@@ -460,9 +461,10 @@ Set<String>? _collectAubeTargetsIn(Directory dir, Set<String> roots) {
   try {
     children = dir.listSync(recursive: true, followLinks: false);
   } on FileSystemException catch (e) {
-    stderr.writeln(
-      '[js_hygiene] Failed to scan ${dir.path} for Aube links ($e); '
-      'skipping Aube virtual-store pruning.',
+    warnDiagnostic(
+      'js_hygiene',
+      'Failed to scan ${dir.path} for Aube links; skipping Aube pruning',
+      e,
     );
     return null;
   }
@@ -482,7 +484,8 @@ Set<String>? _collectAubeTargetsIn(Directory dir, Set<String> roots) {
   final String target;
   try {
     target = link.targetSync();
-  } catch (_) {
+  } on FileSystemException catch (e) {
+    warnDiagnostic('js_hygiene', 'Failed to read symlink ${link.path}', e);
     return (pointsToRoot: false, entryName: null);
   }
   final resolved = p.isAbsolute(target)
