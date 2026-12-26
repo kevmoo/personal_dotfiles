@@ -437,11 +437,89 @@ void main() {
       check(ignoredNm.existsSync()).isFalse;
       check(unignoredNm.existsSync()).isTrue;
     });
+
+    test('scans configured js_hygiene_roots* layers for dormant node_modules '
+        'and emsdk toolchains using the 14-day default threshold', () async {
+      final upkeepDir = Directory(p.join(home, '.config', 'upkeep'))
+        ..createSync(recursive: true);
+      File(p.join(upkeepDir.path, 'js_hygiene_roots')).writeAsStringSync(
+        '# Shared extra root\n'
+        'work\n',
+      );
+      File(p.join(upkeepDir.path, 'js_hygiene_roots.corp')).writeAsStringSync(
+        '~/corp_repos\n'
+        'work\n', // duplicate of base layer
+      );
+      File(p.join(upkeepDir.path, 'js_hygiene_roots.local'))
+          .writeAsStringSync('missing_dir\n');
+
+      // 20-day-old dormant repo under ~/work (>14d default threshold).
+      final workRepo = await _initGitRepo(
+        p.join(home, 'work', 'stale-web'),
+        gitignore: 'node_modules/\n',
+      );
+      File(p.join(workRepo.path, 'package.json')).writeAsStringSync('{}');
+      final workNm = Directory(p.join(workRepo.path, 'node_modules'))
+        ..createSync();
+      await _setOldMtime(workNm.path, daysAgo: 20);
+
+      // 5-day-old repo under ~/corp_repos (<14d default) -> not flagged.
+      final freshCorpRepo = await _initGitRepo(
+        p.join(home, 'corp_repos', 'active-app'),
+        gitignore: 'node_modules/\n',
+      );
+      File(p.join(freshCorpRepo.path, 'package.json')).writeAsStringSync('{}');
+      final freshCorpNm = Directory(p.join(freshCorpRepo.path, 'node_modules'))
+        ..createSync();
+      await _setOldMtime(freshCorpNm.path, daysAgo: 5);
+
+      // emsdk toolchain under ~/corp_repos -> auto-detected & stripped.
+      final corpEmsdkNode = _createEmsdkNodeToolchain(
+        p.join(
+          home,
+          'corp_repos',
+          'sdk-app',
+          'third_party',
+          'emsdk',
+          'node',
+          '20.18.0_64bit',
+        ),
+      );
+
+      final upkeeper = JsHygieneUpkeeper(
+        homeDirOverride: () => home,
+        processRunner: runnerWithoutExecutables(),
+        now: () => fixedNow,
+      );
+
+      check(await upkeeper.isSupported()).isTrue;
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.outdated);
+      check(status.summary).contains('1 emsdk bundled npm install(s)');
+      check(status.summary).contains('1 dormant repo node_modules');
+      check(status.details).any(.it()..contains('work/stale-web/node_modules'));
+      check(status.details).any(.it()..contains('corp_repos/sdk-app'));
+      check(status.details).every(.it()..not(.it()..contains('active-app')));
+
+      final result = await upkeeper.update(cleanup: true);
+      check(result.success).isTrue;
+      check(workNm.existsSync()).isFalse;
+      check(freshCorpNm.existsSync()).isTrue;
+      check(
+        Directory(p.join(corpEmsdkNode.path, 'lib', 'node_modules', 'npm'))
+            .existsSync(),
+      ).isFalse;
+      check(File(p.join(corpEmsdkNode.path, 'bin', 'node')).existsSync())
+          .isTrue;
+
+      final after = await upkeeper.check();
+      check(after.state).equals(UpkeepState.upToDate);
+    });
   });
 }
 
-Future<void> _setOldMtime(String path) async {
-  final old = DateTime.now().subtract(const Duration(days: 90));
+Future<void> _setOldMtime(String path, {int daysAgo = 90}) async {
+  final old = DateTime.now().subtract(Duration(days: daysAgo));
   String two(int n) => n.toString().padLeft(2, '0');
   final stamp =
       '${old.year}${two(old.month)}${two(old.day)}${two(old.hour)}${two(old.minute)}';
