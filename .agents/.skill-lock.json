@@ -3,6 +3,16 @@
     "findSkillsPrompt": true
   },
   "skills": {
+    "backlog-triage": {
+      "commit": "eab444075f74f64e9a89811da34d79fb9dd7958d",
+      "installedAt": "2026-12-26T01:16:14.836Z",
+      "skillFolderHash": "22c6087168937571ae10da1db53ba0f890151b0a",
+      "skillPath": "skills/backlog-triage/SKILL.md",
+      "source": "kevmoo/kevmoo_skills",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/kevmoo/kevmoo_skills.git",
+      "updatedAt": "2026-12-26T01:16:14.836Z"
+    },
     "book-lookup": {
       "installedAt": "2026-10-25T06:26:07.362Z",
       "skillFolderHash": "0cb0f2414289f1021157517bb7e83eac115750e0",
