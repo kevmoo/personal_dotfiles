@@ -11,9 +11,14 @@ import 'upkeeper.dart';
 class JsHygieneUpkeeper implements Upkeeper {
   static const defaultNpxMaxAge = Duration(days: 7);
   static const defaultAubeMaxAge = Duration(days: 7);
-  static const defaultRepoNodeModulesMaxAge = Duration(days: 60);
+  static const defaultRepoNodeModulesMaxAge = Duration(days: 14);
   static const _minBundledNpmMajor = 11;
   static const _maxRepoScanDepth = 5;
+  static const _rootsConfigFiles = [
+    'js_hygiene_roots',
+    'js_hygiene_roots.corp',
+    'js_hygiene_roots.local',
+  ];
 
   static const _prunedDirNames = {
     '.git',
@@ -226,15 +231,19 @@ class JsHygieneUpkeeper implements Upkeeper {
     String home,
     DateTime now,
   ) async {
-    final githubDir = Directory(p.join(home, 'github'));
-    if (!githubDir.existsSync()) return const [];
+    final roots = _workspaceRoots(home);
+    if (roots.isEmpty) return const [];
 
     final cutoff = now.subtract(repoNodeModulesMaxAge);
     final candidates = <Directory>[];
-    _collectNodeModulesDirs(githubDir, 0, candidates);
+    for (final root in roots) {
+      _collectNodeModulesDirs(root, 0, candidates);
+    }
 
+    final seenPaths = <String>{};
     final dormant = <_DormantNodeModules>[];
     for (final dir in candidates) {
+      if (!seenPaths.add(p.normalize(dir.path))) continue;
       final stat = dir.statSync();
       if (!stat.modified.isBefore(cutoff)) continue;
       final ageDays = now.difference(stat.modified).inDays;
@@ -524,11 +533,58 @@ List<Link> _findDanglingMiseNpmLinks(String home) {
   return dangling;
 }
 
+/// Returns deduplicated existing workspace root directories to scan for
+/// dormant `node_modules` and `emsdk` toolchains.
+///
+/// Always includes `~/github`, plus any entries configured in
+/// `~/.config/upkeep/js_hygiene_roots{,.corp,.local}` (one path per line;
+/// relative paths and `~/` prefixes resolve against [home]).
+List<Directory> _workspaceRoots(String home) {
+  final found = <String, Directory>{};
+  void addRoot(String rawPath) {
+    final resolved = _resolveRootPath(rawPath, home);
+    final dir = Directory(resolved);
+    if (dir.existsSync()) {
+      found.putIfAbsent(resolved, () => dir);
+    }
+  }
+
+  addRoot('github');
+  final upkeepDir = p.join(home, '.config', 'upkeep');
+  for (final fileName in JsHygieneUpkeeper._rootsConfigFiles) {
+    final file = File(p.join(upkeepDir, fileName));
+    if (!file.existsSync()) continue;
+    try {
+      for (final raw in file.readAsLinesSync()) {
+        final line = raw.trim();
+        if (line.isEmpty || line.startsWith('#')) continue;
+        addRoot(line);
+      }
+    } on FileSystemException catch (e) {
+      warnDiagnostic('js_hygiene', 'Failed to read ${file.path}', e);
+    }
+  }
+
+  final roots = found.values.toList()..sort((a, b) => a.path.compareTo(b.path));
+  return roots;
+}
+
+String _resolveRootPath(String rawPath, String home) {
+  if (rawPath == '~') return p.normalize(home);
+  if (rawPath.startsWith('~/')) {
+    return p.normalize(p.join(home, rawPath.substring(2)));
+  }
+  return p.isAbsolute(rawPath)
+      ? p.normalize(rawPath)
+      : p.normalize(p.join(home, rawPath));
+}
+
 /// Locates Emscripten SDK (`emsdk`) directories containing a `node/` tree
-/// under `~/github` without walking deep `third_party` or `dart-sdk` trees.
+/// under configured workspace roots without walking deep `third_party` or
+/// `dart-sdk` trees.
 List<Directory> _findEmsdkDirs(String home) {
-  final githubDir = Directory(p.join(home, 'github'));
-  if (!githubDir.existsSync()) return const [];
+  final roots = _workspaceRoots(home);
+  if (roots.isEmpty) return const [];
 
   final found = <String, Directory>{};
   void addCandidate(String emsdkPath) {
@@ -538,7 +594,7 @@ List<Directory> _findEmsdkDirs(String home) {
     }
   }
 
-  for (final child in _listChildDirs(githubDir)) {
+  for (final child in roots.expand(_listChildDirs)) {
     final name = p.basename(child.path);
     if (name == 'emsdk') {
       addCandidate(child.path);
