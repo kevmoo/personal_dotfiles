@@ -32,16 +32,9 @@ class DotfilesUpkeeper implements Upkeeper {
   Future<UpkeepStatus> check() async {
     try {
       final home = _homeDir();
-      final gitDir = _gitDir();
 
       // Check working tree including untracked files in un-ignored paths (-u)
-      final statusProc = await Process.run('git', [
-        '--git-dir=$gitDir',
-        '--work-tree=$home',
-        'status',
-        '--porcelain',
-        '-u',
-      ], workingDirectory: home);
+      final statusProc = await _git(home, ['status', '--porcelain', '-u']);
       final dirtyLines = statusProc.exitCode == 0
           ? statusProc.stdout
                 .toString()
@@ -52,20 +45,10 @@ class DotfilesUpkeeper implements Upkeeper {
           : <String>[];
 
       // Fetch remote changes silently
-      await Process.run('git', [
-        '--git-dir=$gitDir',
-        '--work-tree=$home',
-        'fetch',
-      ], workingDirectory: home);
+      await _git(home, ['fetch']);
 
       // Compare HEAD vs upstream
-      final revProc = await Process.run('git', [
-        '--git-dir=$gitDir',
-        '--work-tree=$home',
-        'rev-list',
-        '--count',
-        'HEAD..@{u}',
-      ], workingDirectory: home);
+      final revProc = await _git(home, ['rev-list', '--count', 'HEAD..@{u}']);
 
       final behindCount = revProc.exitCode == 0
           ? (int.tryParse(revProc.stdout.toString().trim()) ?? 0)
@@ -127,6 +110,7 @@ class DotfilesUpkeeper implements Upkeeper {
     'git',
     ['--git-dir=${_gitDir()}', '--work-tree=$home', ...args],
     workingDirectory: home,
+    environment: extendedPathEnvironment(),
   );
 
   /// Chooses `git pull` arguments based on local working-tree and commit state:

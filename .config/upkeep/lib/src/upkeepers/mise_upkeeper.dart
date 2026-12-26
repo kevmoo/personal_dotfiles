@@ -250,7 +250,7 @@ List<String> _parseAudit(String output) {
         _formatAuditEntry(toolKey, count, fixedByTool[toolKey]!),
     ];
   } on FormatException catch (e) {
-    warnDiagnostic('mise', 'Failed to parse mise ls --prunable JSON', e);
+    warnDiagnostic('mise', 'Failed to parse mise audit JSON', e);
     return const [];
   }
 }

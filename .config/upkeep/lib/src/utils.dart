@@ -27,19 +27,6 @@ bool isCloudtopHost({bool? override}) {
           File('/etc/glinux-release').existsSync());
 }
 
-/// Resolves the user's home directory, warning to `stderr` if `$HOME` is unset.
-String resolveHomeDir({String Function()? override}) {
-  if (override != null) return override();
-  final home = Platform.environment['HOME'];
-  if (home != null && home.isNotEmpty) return home;
-  final fallback = Directory.current.path;
-  warnDiagnostic(
-    'upkeep',
-    'HOME environment variable is unset; falling back to $fallback',
-  );
-  return fallback;
-}
-
 /// Builds a copy of [baseEnv] (defaulting to [Platform.environment]) with
 /// standard tool directories appended to `PATH` when missing so non-login
 /// shells (cron, IDEs, agent subprocesses) can locate `brew`, `mise`, `gh`,

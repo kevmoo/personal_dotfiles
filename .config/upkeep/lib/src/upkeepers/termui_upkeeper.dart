@@ -307,13 +307,21 @@ class TermuiUpkeeper implements Upkeeper {
     _deleteIfExists(serverBak);
     _deleteIfExists(casterBak);
 
+    var serverTouched = false;
+    var casterTouched = false;
     try {
       if (serverDir.existsSync()) serverDir.renameSync(serverBak.path);
+      serverTouched = true;
       serverNew.renameSync(serverDir.path);
       if (casterDir.existsSync()) casterDir.renameSync(casterBak.path);
+      casterTouched = true;
       casterNew.renameSync(casterDir.path);
     } catch (e) {
-      await _rollbackSwap(installDir);
+      await _rollbackSwap(
+        installDir,
+        restoreServer: serverTouched,
+        restoreCaster: casterTouched,
+      );
       return 'Swap failed ($e) (rolled back to previous version)';
     }
 
@@ -371,15 +379,19 @@ class TermuiUpkeeper implements Upkeeper {
     return null;
   }
 
-  Future<void> _rollbackSwap(String installDir) async {
+  Future<void> _rollbackSwap(
+    String installDir, {
+    bool restoreServer = true,
+    bool restoreCaster = true,
+  }) async {
     await _processRunner('systemctl', [
       '--user',
       'stop',
       _casterService,
       _serverService,
     ]);
-    _restoreBackup(installDir, 'server');
-    _restoreBackup(installDir, 'caster');
+    if (restoreServer) _restoreBackup(installDir, 'server');
+    if (restoreCaster) _restoreBackup(installDir, 'caster');
     await _processRunner('systemctl', ['--user', 'start', _serverService]);
     await _processRunner('systemctl', ['--user', 'start', _casterService]);
   }
