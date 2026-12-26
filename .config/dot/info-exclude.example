@@ -94,6 +94,8 @@
 !.agents/skills/
 .agents/skills/*
 !.agents/skills/AGENTS.md
+!.agents/skills/backlog-triage/
+!.agents/skills/backlog-triage/**
 !.agents/skills/book-lookup/
 !.agents/skills/book-lookup/**
 !.agents/skills/clarify-confirm-continue/
