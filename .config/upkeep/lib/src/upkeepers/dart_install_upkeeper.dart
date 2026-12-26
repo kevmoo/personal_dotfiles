@@ -28,7 +28,18 @@ class _DartInstallApp {
     this.gitPath,
   });
 
-  bool get isOutdated => latestRef != null && currentRef != latestRef;
+  bool get isOutdated {
+    final latest = latestRef;
+    if (latest == null) return false;
+    if (type == 'hosted') {
+      try {
+        return Version.parse(latest) > Version.parse(currentRef);
+      } on FormatException {
+        return currentRef != latest;
+      }
+    }
+    return currentRef != latest;
+  }
 }
 
 class DartInstallUpkeeper implements Upkeeper {

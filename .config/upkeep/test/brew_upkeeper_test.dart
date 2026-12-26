@@ -122,5 +122,32 @@ void main() {
       check(status.summary).contains('orphaned lib/node_modules (1)');
       check(status.actionHint).isNotNull().contains('lib/node_modules');
     });
+
+    test(
+      'returns error state when brew outdated --json exits non-zero',
+      () async {
+        final upkeeper = BrewUpkeeper(
+          isCloudtopOverride: false,
+          homeDirOverride: () => homeDir.path,
+          brewPrefixOverride: () => brewPrefix.path,
+          processRunner: (exe, args) async => switch (args) {
+            ['outdated', '--json'] => ProcessResult(
+              0,
+              1,
+              '',
+              'Error: Failed to query outdated formulae',
+            ),
+            _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
+          },
+        );
+
+        final status = await upkeeper.check();
+        check(status.state).equals(UpkeepState.error);
+        check(status.summary).contains('exit 1');
+        check(status.errorMessage)
+            .isNotNull()
+            .contains('Failed to query outdated formulae');
+      },
+    );
   });
 }

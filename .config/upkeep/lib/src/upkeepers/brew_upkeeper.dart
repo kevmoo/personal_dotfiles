@@ -126,11 +126,25 @@ class BrewUpkeeper implements Upkeeper {
         'outdated',
         '--json',
       ]);
+      final rawOut = outdatedResult.stdout.toString().trim();
+      if (outdatedResult.exitCode != 0) {
+        final errOut = outdatedResult.stderr.toString().trim();
+        return UpkeepStatus(
+          upkeeperId: id,
+          displayName: displayName,
+          state: UpkeepState.error,
+          summary:
+              'brew outdated --json failed (exit ${outdatedResult.exitCode})',
+          errorMessage: errOut.isNotEmpty
+              ? errOut
+              : (rawOut.isNotEmpty ? rawOut : null),
+        );
+      }
+
       final directOutdatedDetails = <String>[];
       final dependencyOutdatedDetails = <String>[];
 
-      final rawOut = outdatedResult.stdout.toString().trim();
-      if (outdatedResult.exitCode == 0 && rawOut.isNotEmpty) {
+      if (rawOut.isNotEmpty) {
         try {
           final dynamic parsed = jsonDecode(rawOut);
           if (parsed is Map<String, dynamic>) {

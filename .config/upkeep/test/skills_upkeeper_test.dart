@@ -38,14 +38,15 @@ void main() {
         ..writeAsStringSync(jsonEncode({'version': 3, 'skills': skills}));
     }
 
-    Map<String, Object> entry(
+    Map<String, Object?> entry(
       String source,
       String hash, {
       String sourceType = 'github',
+      Object? skillPath = 'skills/alpha/SKILL.md',
     }) => {
       'source': source,
       'sourceType': sourceType,
-      'skillPath': 'skills/alpha/SKILL.md',
+      'skillPath': skillPath,
       'skillFolderHash': hash,
     };
 
@@ -58,20 +59,24 @@ void main() {
           },
         );
 
-    ProcessResult tree(Map<String, String> folders, {bool truncated = false}) =>
-        ProcessResult(
-          0,
-          0,
-          jsonEncode({
-            'truncated': truncated,
-            'tree': [
-              for (final MapEntry(key: path, value: sha) in folders.entries)
-                {'path': path, 'type': 'tree', 'sha': sha},
-              {'path': 'README.md', 'type': 'blob', 'sha': 'blob'},
-            ],
-          }),
-          '',
-        );
+    ProcessResult tree(
+      Map<String, String> folders, {
+      bool truncated = false,
+      String? rootSha,
+    }) => ProcessResult(
+      0,
+      0,
+      jsonEncode({
+        'sha': ?rootSha,
+        'truncated': truncated,
+        'tree': [
+          for (final MapEntry(key: path, value: sha) in folders.entries)
+            {'path': path, 'type': 'tree', 'sha': sha},
+          {'path': 'README.md', 'type': 'blob', 'sha': 'blob'},
+        ],
+      }),
+      '',
+    );
 
     setUp(() async {
       tempHome = await Directory.systemTemp.createTemp('skills_stale_test_');
@@ -215,6 +220,57 @@ void main() {
       );
 
       check(await upkeeper.staleSkills(home)).isNull;
+    });
+
+    test('continues checking remaining repos and logs diagnostic when one repo fails', () async {
+      final diagnostics = <String>[];
+      diagnosticSinkOverride = diagnostics.add;
+      addTearDown(() => diagnosticSinkOverride = null);
+
+      writeLock({
+        'broken': entry('kevmoo/broken', 'old'),
+        'broken2': entry('kevmoo/broken', 'old'),
+        'alpha': entry('kevmoo/good', 'old'),
+      });
+      final upkeeper = upkeeperWith((source) {
+        if (source == 'kevmoo/broken') {
+          return ProcessResult(0, 1, '', '404');
+        }
+        return tree({'skills/alpha': 'new'});
+      });
+
+      check(await upkeeper.staleSkills(home))
+          .isNotNull()
+          .deepEquals(['alpha: update available from kevmoo/good']);
+      check(calls).length.equals(2);
+      check(diagnostics).length.equals(1);
+      check(diagnostics.single).contains('kevmoo/broken');
+    });
+
+    test(
+      'guards null/non-String skillPath and handles root-level SKILL.md',
+      () async {
+        writeLock({
+          'nullPath': entry('kevmoo/repo', 'same', skillPath: null),
+          'intPath': entry('kevmoo/repo', 'same', skillPath: 42),
+          'rootSame': entry('kevmoo/repo', 'root-sha', skillPath: 'SKILL.md'),
+          'rootStale': entry('kevmoo/repo', 'old-sha', skillPath: 'SKILL.md'),
+        });
+        final upkeeper = upkeeperWith((_) => tree({}, rootSha: 'root-sha'));
+
+        check(await upkeeper.staleSkills(home))
+            .isNotNull()
+            .deepEquals(['rootStale: update available from kevmoo/repo']);
+      },
+    );
+
+    test('does not falsely flag root-level SKILL.md as missing when root sha is absent', () async {
+      writeLock({
+        'rootSkill': entry('kevmoo/repo', 'same', skillPath: 'SKILL.md'),
+      });
+      final upkeeper = upkeeperWith((_) => tree({}));
+
+      check(await upkeeper.staleSkills(home)).isNotNull().isEmpty;
     });
   });
 
@@ -455,6 +511,36 @@ void main() {
           followLinks: false,
         ),
       ).equals(FileSystemEntityType.link);
+    });
+
+    test('ignores disabled or non-path .agents/skills references in skills.json', () {
+      File(path(['.gemini', 'config', 'skills.json']))
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          '{\n'
+          '  /* block comment: .agents/skills */\n'
+          '  "note": "formerly .agents/skills",\n'
+          '  "entries": [\n'
+          '    { "path": "${path(['.agents', 'skills'])}", "disabled": true },\n'
+          '    { "path": "${path(['.agents', 'skills'])}", "enabled": false }\n'
+          '  ]\n'
+          '}\n',
+        );
+      final cfgSkills = Directory(path(['.gemini', 'config', 'skills']))
+        ..createSync(recursive: true);
+      File(p.join(cfgSkills.path, 'alpha', 'SKILL.md'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('stale copy');
+
+      check(upkeeper.needsReconciliation(home)).isTrue;
+      upkeeper.reconcileSymlinks(home);
+      check(upkeeper.needsReconciliation(home)).isFalse;
+
+      final alphaLink = Link(p.join(cfgSkills.path, 'alpha'));
+      check(FileSystemEntity.typeSync(alphaLink.path, followLinks: false))
+          .equals(FileSystemEntityType.link);
+      check(alphaLink.targetSync())
+          .equals(path(['.agents', 'skills', 'alpha']));
     });
 
     test('uncommittedSkillFiles detects untracked files even when status.showUntrackedFiles is no', () async {

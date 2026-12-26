@@ -5,6 +5,7 @@ import 'package:args/command_runner.dart';
 import 'package:checks/checks.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:upkeep/src/commands/audit_command.dart';
 import 'package:upkeep/upkeep.dart';
 
 Future<void> _git(String repoDir, List<String> args) async {
@@ -79,6 +80,8 @@ void main() {
       // Markdown scaffolding.
       check(output).contains('## Locally Synced Repositories');
       check(output).contains('| Local Directory | Remote Repository |');
+      check(output).contains('(file://${target.path})');
+      check(output).not(.it()..contains('/usr/local/google/home/kevmoo'));
 
       // Row statuses.
       check(output).contains('⚪ Local scratch (No .git repo)');
@@ -113,6 +116,26 @@ void main() {
       final missing = p.join(target.path, 'does_not_exist');
       final code = await runner.run(['audit', missing]);
       check(code).equals(1);
+    });
+  });
+
+  group('formatRemoteLink', () {
+    test('returns None unchanged', () {
+      check(formatRemoteLink('None', 'repo')).equals('None');
+    });
+
+    test('parses owner/repo from SSH and HTTPS GitHub URLs', () {
+      check(formatRemoteLink('git@github.com:dart-lang/sdk.git', 'local_name'))
+          .equals('[dart-lang/sdk](https://github.com/dart-lang/sdk)');
+      check(formatRemoteLink('https://github.com/kevmoo/upkeep.git', 'upkeep'))
+          .equals('[kevmoo/upkeep](https://github.com/kevmoo/upkeep)');
+    });
+
+    test('falls back to directory name when remote URL is unparseable', () {
+      check(formatRemoteLink('/local/path/repo', 'my_repo'))
+          .equals('[my_repo](/local/path/repo)');
+      check(formatRemoteLink('not a valid url', 'my_repo'))
+          .equals('[my_repo](not a valid url)');
     });
   });
 }

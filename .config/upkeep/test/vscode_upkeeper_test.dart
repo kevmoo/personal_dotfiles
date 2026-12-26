@@ -110,18 +110,42 @@ void main() {
       check(await upkeeper.isSupported()).isFalse;
     });
 
-    test('isSupported is true when shared vscode config exists', () async {
-      final sharedDir = Directory('${tempHome.path}/.config/vscode-shared');
-      sharedDir.createSync(recursive: true);
-      File('${sharedDir.path}/settings.json').writeAsStringSync('{}');
-      File('${sharedDir.path}/keybindings.json').writeAsStringSync('[]');
+    test(
+      'isSupported is true when shared vscode config exists on Linux',
+      () async {
+        final sharedDir = Directory('${tempHome.path}/.config/vscode-shared');
+        sharedDir.createSync(recursive: true);
+        File('${sharedDir.path}/settings.json').writeAsStringSync('{}');
+        File('${sharedDir.path}/keybindings.json').writeAsStringSync('[]');
 
-      final upkeeper = VscodeUpkeeper(
-        homeDirOverride: tempHome.path,
-        isCloudtopOverride: false,
-      );
+        final upkeeper = VscodeUpkeeper(
+          homeDirOverride: tempHome.path,
+          isLinuxOverride: true,
+          isMacOverride: false,
+          isCloudtopOverride: false,
+        );
 
-      check(await upkeeper.isSupported()).isTrue;
-    });
+        check(await upkeeper.isSupported()).isTrue;
+      },
+    );
+
+    test(
+      'isSupported is false on macOS even when shared vscode config exists',
+      () async {
+        final sharedDir = Directory('${tempHome.path}/.config/vscode-shared');
+        sharedDir.createSync(recursive: true);
+        File('${sharedDir.path}/settings.json').writeAsStringSync('{}');
+        File('${sharedDir.path}/keybindings.json').writeAsStringSync('[]');
+
+        final upkeeper = VscodeUpkeeper(
+          homeDirOverride: tempHome.path,
+          isLinuxOverride: false,
+          isMacOverride: true,
+          isCloudtopOverride: false,
+        );
+
+        check(await upkeeper.isSupported()).isFalse;
+      },
+    );
   });
 }
