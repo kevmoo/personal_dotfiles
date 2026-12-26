@@ -65,6 +65,7 @@ class JsHygieneUpkeeper implements Upkeeper {
     ];
     if (markers.any((path) => Directory(path).existsSync())) return true;
     if (_miseNpmToolDirs(home).isNotEmpty) return true;
+    if (_findEmsdkDirs(home).isNotEmpty) return true;
     return await _hasExecutable('node') || await _hasExecutable('npm');
   }
 
@@ -200,6 +201,7 @@ class JsHygieneUpkeeper implements Upkeeper {
     );
 
     final danglingMiseNpmLinks = _findDanglingMiseNpmLinks(home);
+    final emsdkBundledNpm = _findEmsdkBundledNpm(home);
 
     final yarnDir = Directory(p.join(home, '.yarn'));
     final orphanedYarnDir =
@@ -212,6 +214,7 @@ class JsHygieneUpkeeper implements Upkeeper {
       staleNpxDirs: staleNpxDirs,
       staleAubeDirs: staleAubeDirs,
       danglingMiseNpmLinks: danglingMiseNpmLinks,
+      emsdkBundledNpm: emsdkBundledNpm,
       orphanedYarnDir: orphanedYarnDir,
       laggingBundledNpm: laggingBundledNpm,
       dormantRepoNodeModules: dormantRepoNodeModules,
@@ -330,10 +333,23 @@ class _DormantNodeModules {
   });
 }
 
+class _EmsdkBundledNpm {
+  final Directory nodeDir;
+  final Directory? npmDir;
+  final List<String> binShims;
+
+  const _EmsdkBundledNpm({
+    required this.nodeDir,
+    required this.npmDir,
+    required this.binShims,
+  });
+}
+
 class _JsHygieneScan {
   final List<Directory> staleNpxDirs;
   final List<Directory> staleAubeDirs;
   final List<Link> danglingMiseNpmLinks;
+  final List<_EmsdkBundledNpm> emsdkBundledNpm;
   final Directory? orphanedYarnDir;
   final List<String> laggingBundledNpm;
   final List<_DormantNodeModules> dormantRepoNodeModules;
@@ -342,6 +358,7 @@ class _JsHygieneScan {
     required this.staleNpxDirs,
     required this.staleAubeDirs,
     required this.danglingMiseNpmLinks,
+    required this.emsdkBundledNpm,
     required this.orphanedYarnDir,
     required this.laggingBundledNpm,
     required this.dormantRepoNodeModules,
@@ -350,7 +367,8 @@ class _JsHygieneScan {
   bool get hasAutoCleanable =>
       staleNpxDirs.isNotEmpty ||
       staleAubeDirs.isNotEmpty ||
-      danglingMiseNpmLinks.isNotEmpty;
+      danglingMiseNpmLinks.isNotEmpty ||
+      emsdkBundledNpm.isNotEmpty;
 
   bool get hasTriage =>
       orphanedYarnDir != null ||
@@ -503,6 +521,99 @@ List<Link> _findDanglingMiseNpmLinks(String home) {
   return dangling;
 }
 
+/// Locates Emscripten SDK (`emsdk`) directories containing a `node/` tree
+/// under `~/github` without walking deep `third_party` or `dart-sdk` trees.
+List<Directory> _findEmsdkDirs(String home) {
+  final githubDir = Directory(p.join(home, 'github'));
+  if (!githubDir.existsSync()) return const [];
+
+  final found = <String, Directory>{};
+  void addCandidate(String emsdkPath) {
+    if (Directory(p.join(emsdkPath, 'node')).existsSync()) {
+      final normalized = p.normalize(emsdkPath);
+      found.putIfAbsent(normalized, () => Directory(normalized));
+    }
+  }
+
+  for (final child in _listChildDirs(githubDir)) {
+    final name = p.basename(child.path);
+    if (name == 'emsdk') {
+      addCandidate(child.path);
+    } else if (name == 'dart-sdk') {
+      _collectDartSdkEmsdkDirs(child, addCandidate);
+    } else {
+      addCandidate(p.join(child.path, 'third_party', 'emsdk'));
+      addCandidate(p.join(child.path, 'sdk', 'third_party', 'emsdk'));
+    }
+  }
+
+  final result = found.values.toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  return result;
+}
+
+void _collectDartSdkEmsdkDirs(
+  Directory dartSdkRoot,
+  void Function(String) addCandidate,
+) {
+  for (final level1 in _listChildDirs(dartSdkRoot)) {
+    addCandidate(p.join(level1.path, 'sdk', 'third_party', 'emsdk'));
+    for (final level2 in _listChildDirs(level1)) {
+      addCandidate(p.join(level2.path, 'sdk', 'third_party', 'emsdk'));
+    }
+  }
+}
+
+List<Directory> _listChildDirs(Directory dir) {
+  final List<FileSystemEntity> entries;
+  try {
+    entries = dir.listSync(followLinks: false);
+  } on FileSystemException {
+    return const [];
+  }
+  return [
+    for (final entity in entries)
+      if (entity is Directory && !p.basename(entity.path).startsWith('.'))
+        entity,
+  ];
+}
+
+/// Finds bundled `npm` directories and `bin/{npm,npx}` shims inside `emsdk`
+/// Node toolchains. Emscripten (`emcc`) only invokes `bin/node`, so stripping
+/// bundled `npm` removes outdated transitive packages without affecting builds.
+List<_EmsdkBundledNpm> _findEmsdkBundledNpm(String home) {
+  final nodeVerDirs = _findEmsdkDirs(home).expand(
+    (emsdkDir) => _listChildDirs(Directory(p.join(emsdkDir.path, 'node'))),
+  );
+  final found = <_EmsdkBundledNpm>[];
+  for (final nodeVerDir in nodeVerDirs) {
+    final npmPath = p.join(nodeVerDir.path, 'lib', 'node_modules', 'npm');
+    final hasNpmDir =
+        FileSystemEntity.typeSync(npmPath, followLinks: false) ==
+        FileSystemEntityType.directory;
+    final binShims = [
+      for (final shim in const ['npm', 'npx'])
+        if (FileSystemEntity.typeSync(
+              p.join(nodeVerDir.path, 'bin', shim),
+              followLinks: false,
+            ) !=
+            FileSystemEntityType.notFound)
+          p.join(nodeVerDir.path, 'bin', shim),
+    ];
+    if (hasNpmDir || binShims.isNotEmpty) {
+      found.add(
+        _EmsdkBundledNpm(
+          nodeDir: nodeVerDir,
+          npmDir: hasNpmDir ? Directory(npmPath) : null,
+          binShims: binShims,
+        ),
+      );
+    }
+  }
+  found.sort((a, b) => a.nodeDir.path.compareTo(b.nodeDir.path));
+  return found;
+}
+
 List<String> _findLaggingBundledNpm(String home) {
   final nodeInstallsDir = Directory(
     p.join(home, '.local', 'share', 'mise', 'installs', 'node'),
@@ -578,6 +689,7 @@ void _collectNodeModulesDirs(Directory dir, int depth, List<Directory> found) {
     scan.danglingMiseNpmLinks,
     failures,
   );
+  final emsdkRemoved = _stripEmsdkBundledNpm(scan.emsdkBundledNpm, failures);
   final dormantRemoved = cleanup
       ? _deleteDirs([
           for (final d in scan.dormantRepoNodeModules)
@@ -591,22 +703,58 @@ void _collectNodeModulesDirs(Directory dir, int depth, List<Directory> found) {
       if (aubeRemoved > 0)
         '$aubeRemoved stale aube virtual-store entry/entries',
       if (linksRemoved > 0) '$linksRemoved dangling mise npm symlink(s)',
+      if (emsdkRemoved > 0) '$emsdkRemoved emsdk bundled npm install(s)',
       if (dormantRemoved > 0) '$dormantRemoved dormant repo node_modules',
     ],
     failures: failures,
   );
 }
 
+int _stripEmsdkBundledNpm(
+  List<_EmsdkBundledNpm> installs,
+  List<String> failures,
+) {
+  var removed = 0;
+  for (final install in installs) {
+    final beforeFailures = failures.length;
+    if (install.npmDir case final npmDir? when npmDir.existsSync()) {
+      _deleteEntity(npmDir, failures, recursive: true);
+    }
+    for (final shimPath in install.binShims) {
+      final entity = switch (FileSystemEntity.typeSync(
+        shimPath,
+        followLinks: false,
+      )) {
+        FileSystemEntityType.link => Link(shimPath),
+        FileSystemEntityType.file => File(shimPath),
+        _ => null,
+      };
+      if (entity != null) _deleteEntity(entity, failures);
+    }
+    if (failures.length == beforeFailures) removed++;
+  }
+  return removed;
+}
+
+bool _deleteEntity(
+  FileSystemEntity entity,
+  List<String> failures, {
+  bool recursive = false,
+}) {
+  try {
+    entity.deleteSync(recursive: recursive);
+    return true;
+  } on FileSystemException catch (e) {
+    failures.add('${entity.path}: ${e.message}');
+    return false;
+  }
+}
+
 int _deleteDirs(List<Directory> dirs, List<String> failures) {
   var removed = 0;
   for (final dir in dirs) {
     if (!dir.existsSync()) continue;
-    try {
-      dir.deleteSync(recursive: true);
-      removed++;
-    } on FileSystemException catch (e) {
-      failures.add('${dir.path}: ${e.message}');
-    }
+    if (_deleteEntity(dir, failures, recursive: true)) removed++;
   }
   return removed;
 }
@@ -656,6 +804,8 @@ String _buildSummary(_JsHygieneScan scan) {
       '${scan.staleAubeDirs.length} stale aube store entry/entries',
     if (scan.danglingMiseNpmLinks.isNotEmpty)
       '${scan.danglingMiseNpmLinks.length} dangling mise npm symlink(s)',
+    if (scan.emsdkBundledNpm.isNotEmpty)
+      '${scan.emsdkBundledNpm.length} emsdk bundled npm install(s)',
     if (scan.orphanedYarnDir != null) 'orphaned ~/.yarn cache',
     if (scan.laggingBundledNpm.isNotEmpty)
       '${scan.laggingBundledNpm.length} Node install(s) with old npm',
@@ -678,6 +828,12 @@ List<String> _buildDetails(_JsHygieneScan scan, String home) => [
     'Dangling mise npm symlinks (auto-removed by "upkeep update js_hygiene"):',
     ...scan.danglingMiseNpmLinks.map(
       (l) => '  ${_abbreviateHome(l.path, home)}',
+    ),
+  ],
+  if (scan.emsdkBundledNpm.isNotEmpty) ...[
+    'emsdk bundled npm installs (auto-removed by "upkeep update js_hygiene"):',
+    ...scan.emsdkBundledNpm.map(
+      (e) => '  ${_abbreviateHome(e.nodeDir.path, home)}',
     ),
   ],
   if (scan.orphanedYarnDir != null)

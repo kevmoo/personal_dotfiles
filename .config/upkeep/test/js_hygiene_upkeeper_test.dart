@@ -56,6 +56,139 @@ void main() {
       check(await upkeeper.isSupported()).isTrue;
     });
 
+    test(
+      'isSupported is true when an emsdk node directory exists under ~/github',
+      () async {
+        Directory(p.join(home, 'github', 'emsdk', 'node', '20.18.0_64bit'))
+            .createSync(recursive: true);
+        final upkeeper = JsHygieneUpkeeper(
+          homeDirOverride: () => home,
+          processRunner: runnerWithoutExecutables(),
+          now: () => fixedNow,
+        );
+        check(await upkeeper.isSupported()).isTrue;
+      },
+    );
+
+    test('auto-strips bundled npm and bin shims from emsdk node toolchains '
+        'while preserving bin/node and corepack', () async {
+      final node20 = _createEmsdkNodeToolchain(
+        p.join(
+          home,
+          'github',
+          'dart-sdk',
+          'core',
+          'worktree-a',
+          'sdk',
+          'third_party',
+          'emsdk',
+          'node',
+          '20.18.0_64bit',
+        ),
+        includeCorepack: true,
+      );
+      final node14 = _createEmsdkNodeToolchain(
+        p.join(
+          home,
+          'github',
+          'dart-sdk',
+          'core',
+          'worktree-a',
+          'sdk',
+          'third_party',
+          'emsdk',
+          'node',
+          '14.18.2_64bit',
+        ),
+      );
+      // Standalone emsdk checkout with only a leftover dangling bin/npm link.
+      final danglingNode = Directory(
+        p.join(home, 'github', 'emsdk', 'node', '18.20.0_64bit', 'bin'),
+      )..createSync(recursive: true);
+      File(p.join(danglingNode.path, 'node')).writeAsStringSync('#!/bin/sh');
+      Link(p.join(danglingNode.path, 'npm'))
+          .createSync('../lib/node_modules/npm/bin/npm-cli.js');
+
+      // Already-stripped emsdk node toolchain should be ignored.
+      final cleanBin = Directory(
+        p.join(
+          home,
+          'github',
+          'dart-sdk',
+          'core',
+          'clean-tree',
+          'sdk',
+          'third_party',
+          'emsdk',
+          'node',
+          '20.18.0_64bit',
+          'bin',
+        ),
+      )..createSync(recursive: true);
+      File(p.join(cleanBin.path, 'node')).writeAsStringSync('#!/bin/sh');
+
+      final upkeeper = JsHygieneUpkeeper(
+        homeDirOverride: () => home,
+        processRunner: runnerWithoutExecutables(),
+        now: () => fixedNow,
+      );
+
+      final status = await upkeeper.check();
+      check(status.state).equals(UpkeepState.outdated);
+      check(status.summary).contains('3 emsdk bundled npm install(s)');
+      check(status.details).any(.it()..contains('worktree-a'));
+      check(status.details).any(.it()..contains('14.18.2_64bit'));
+      check(status.details).any(.it()..contains('18.20.0_64bit'));
+      check(status.details).every(.it()..not(.it()..contains('clean-tree')));
+
+      final result = await upkeeper.update();
+      check(result.success).isTrue;
+      check(result.message).contains('3 emsdk bundled npm install(s)');
+
+      // Bundled npm and shims are removed across all three toolchains.
+      for (final dir in [node20, node14]) {
+        check(
+          Directory(p.join(dir.path, 'lib', 'node_modules', 'npm'))
+              .existsSync(),
+        ).isFalse;
+        check(
+          FileSystemEntity.typeSync(
+            p.join(dir.path, 'bin', 'npm'),
+            followLinks: false,
+          ),
+        ).equals(FileSystemEntityType.notFound);
+        check(
+          FileSystemEntity.typeSync(
+            p.join(dir.path, 'bin', 'npx'),
+            followLinks: false,
+          ),
+        ).equals(FileSystemEntityType.notFound);
+        check(File(p.join(dir.path, 'bin', 'node')).existsSync()).isTrue;
+      }
+      check(
+        FileSystemEntity.typeSync(
+          p.join(danglingNode.path, 'npm'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.notFound);
+      check(File(p.join(danglingNode.path, 'node')).existsSync()).isTrue;
+
+      // Corepack remains untouched.
+      check(
+        Directory(p.join(node20.path, 'lib', 'node_modules', 'corepack'))
+            .existsSync(),
+      ).isTrue;
+      check(
+        FileSystemEntity.typeSync(
+          p.join(node20.path, 'bin', 'corepack'),
+          followLinks: false,
+        ),
+      ).equals(FileSystemEntityType.link);
+
+      final after = await upkeeper.check();
+      check(after.state).equals(UpkeepState.upToDate);
+    });
+
     test('auto-cleans stale _npx, stale aube virtual-store, and dangling mise npm symlinks', () async {
       // Stale _npx entry (20d old) vs fresh entry (1d old).
       final staleNpx = Directory(p.join(home, '.npm', '_npx', 'old_hash'))
@@ -324,4 +457,33 @@ Future<Directory> _initGitRepo(String path, {String? gitignore}) async {
     File(p.join(path, '.gitignore')).writeAsStringSync(gitignore);
   }
   return dir;
+}
+
+Directory _createEmsdkNodeToolchain(
+  String nodeDirPath, {
+  bool includeCorepack = false,
+}) {
+  final nodeDir = Directory(nodeDirPath)..createSync(recursive: true);
+  final binDir = Directory(p.join(nodeDirPath, 'bin'))..createSync();
+  final npmBinDir = Directory(
+    p.join(nodeDirPath, 'lib', 'node_modules', 'npm', 'bin'),
+  )..createSync(recursive: true);
+  File(p.join(binDir.path, 'node')).writeAsStringSync('#!/bin/sh');
+  File(p.join(npmBinDir.path, 'npm-cli.js')).writeAsStringSync('');
+  File(p.join(npmBinDir.path, 'npx-cli.js')).writeAsStringSync('');
+  File(p.join(nodeDirPath, 'lib', 'node_modules', 'npm', 'package.json'))
+      .writeAsStringSync(jsonEncode({'name': 'npm', 'version': '10.8.2'}));
+  Link(p.join(binDir.path, 'npm'))
+      .createSync('../lib/node_modules/npm/bin/npm-cli.js');
+  Link(p.join(binDir.path, 'npx'))
+      .createSync('../lib/node_modules/npm/bin/npx-cli.js');
+  if (includeCorepack) {
+    final corepackDist = Directory(
+      p.join(nodeDirPath, 'lib', 'node_modules', 'corepack', 'dist'),
+    )..createSync(recursive: true);
+    File(p.join(corepackDist.path, 'corepack.js')).writeAsStringSync('');
+    Link(p.join(binDir.path, 'corepack'))
+        .createSync('../lib/node_modules/corepack/dist/corepack.js');
+  }
+  return nodeDir;
 }
