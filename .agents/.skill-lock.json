@@ -4,9 +4,9 @@
   },
   "skills": {
     "backlog-triage": {
-      "commit": "eab444075f74f64e9a89811da34d79fb9dd7958d",
+      "commit": "769f69dddfe2da80a5bf104203425f2ee2995753",
       "installedAt": "2026-12-26T01:16:14.836Z",
-      "skillFolderHash": "22c6087168937571ae10da1db53ba0f890151b0a",
+      "skillFolderHash": "6730ba8314cb56a0a622d5d8e86233b4249f5083",
       "skillPath": "skills/backlog-triage/SKILL.md",
       "source": "kevmoo/kevmoo_skills",
       "sourceType": "github",
