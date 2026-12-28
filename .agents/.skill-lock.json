@@ -32,9 +32,9 @@
       "updatedAt": "2026-07-07T21:40:25.936Z"
     },
     "cold-read": {
-      "commit": "734af2e36a39512d02673b673a0c42e5872647dd",
+      "commit": "b15a5ae45a4c05f1fa503d882e25af6fedf7a2b1",
       "installedAt": "2026-10-10T22:52:45.064Z",
-      "skillFolderHash": "efdc9812e12a648c3d36ab13d1610150fdce6f30",
+      "skillFolderHash": "dbc733a2ef4e1ae6081ccf0c1ed644ea4f0d815f",
       "skillPath": "skills/cold-read/SKILL.md",
       "source": "kevmoo/kevmoo_skills",
       "sourceType": "github",
@@ -79,9 +79,9 @@
       "updatedAt": "2026-06-05T01:21:48.061Z"
     },
     "gh-post": {
-      "commit": "f20a6d07b591b95fa38fc2c6025b44188323c985",
+      "commit": "2158feabab6544c56d1b32c7dca27386f136f2fc",
       "installedAt": "2026-09-23T23:36:39.381Z",
-      "skillFolderHash": "152655c53e58e041f7b878f476b2bc8df9d467e0",
+      "skillFolderHash": "9069fc305c7c7313f35e13d32c088bdae32ea8f6",
       "skillPath": "skills/gh-post/SKILL.md",
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
@@ -164,9 +164,9 @@
       "updatedAt": "2026-09-23T23:36:39.383Z"
     },
     "prose-review": {
-      "commit": "38c7a255a1bc82ffb32798a29c39eb6a2902c9ab",
+      "commit": "2158feabab6544c56d1b32c7dca27386f136f2fc",
       "installedAt": "2026-11-20T19:59:53.349Z",
-      "skillFolderHash": "3a9d7e64094d3d1c5ad6ef38324feb16321a6c53",
+      "skillFolderHash": "374ebae173da3c98c36c28c9255499c724687618",
       "skillPath": "skills/prose-review/SKILL.md",
       "source": "kevmoo/scripts.dart",
       "sourceType": "github",
