@@ -38,17 +38,14 @@ Now, running standard `git status`, `git diff`, or opening Git GUIs inside `~/gi
 ---
 
 ## 🍺 Package Management (Homebrew)
-This setup uses modular Brewfiles to share configuration between Linux and macOS:
+This setup uses modular Brewfiles under `~/.config/brew/` to share configuration between Linux and macOS:
 
-*   **`~/.Brewfile.shared`**: CLI tools used on both platforms (e.g., `bat`, `eza`, `fzf`).
-*   **`~/.Brewfile.mac`**: macOS-specific GUI apps and development tools.
-*   **`~/.Brewfile.linux`**: Linux-specific Flatpaks and system fonts.
+*   **`~/.config/brew/Brewfile.shared`**: CLI tools used on both platforms (e.g., `bat`, `eza`, `fzf`).
+*   **`~/.config/brew/Brewfile.mac`**: macOS-specific GUI apps and development tools.
+*   **`~/.config/brew/Brewfile.linux`**: Linux-specific tools, Flatpaks, and system fonts.
 
-### The `brewall` command
-A custom Zsh function is included in `~/.zshrc` to sync your environment.
-
-### 🛠 Audit Tools
-*   **`brew-check`**: Lists Homebrew packages installed but NOT in your Brewfiles.
+### 🛠 Sync & Audit Tools
+*   **`upkeep`**: Checks and updates Homebrew packages, Brewfile sync, `mise`, dotfiles, skills, and more (see [`.config/upkeep/README.md`](.config/upkeep/README.md)). Common commands: `upkeep check`, `upkeep update`, `upkeep triage`, and `upkeep update brewfile --cleanup`.
 *   **`dot-check-ignores`**: Validates that your untrackable `~/.dotfiles/info/exclude` is in sync with the tracked version in `.config/dot/info-exclude.example`.
 
 ---

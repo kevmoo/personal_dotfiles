@@ -153,7 +153,10 @@ class BrewfileUpkeeper implements Upkeeper {
       ..._parseBrewfileEntries(osPath, 'cask'),
     };
 
-    final installedLeaves = await _brewSet(['leaves']);
+    final installedLeaves = await _brewSet([
+      'leaves',
+      '--installed-on-request',
+    ]);
     final allFormulae = await _brewSet(['list', '--formula']);
     final installedCasks = await _brewSet(['list', '--cask']);
     final installedFlatpaks = await _installedFlatpaks();
@@ -453,9 +456,17 @@ class BrewfileUpkeeper implements Upkeeper {
           await _processRunner(installExec, installArgs);
           return;
         case 'r':
-          _removeFromBrewfile(files.shared, '$directive "$item"');
-          _removeFromBrewfile(files.os, '$directive "$item"');
-          _writeln("Removed '$item' from Brewfile");
+          final removedShared = _removeFromBrewfile(
+            files.shared,
+            directive,
+            item,
+          );
+          final removedOs = _removeFromBrewfile(files.os, directive, item);
+          if (removedShared || removedOs) {
+            _writeln("Removed '$item' from Brewfile");
+          } else {
+            _writeln("No matching entry for '$item' found in Brewfiles");
+          }
           return;
         case 'k' || '':
           _writeln("Kept configuration for '$item'");
@@ -464,13 +475,18 @@ class BrewfileUpkeeper implements Upkeeper {
     }
   }
 
-  void _removeFromBrewfile(File file, String targetLine) {
-    if (!file.existsSync()) return;
+  bool _removeFromBrewfile(File file, String directive, String item) {
+    if (!file.existsSync()) return false;
+    final pattern = RegExp(
+      '^${RegExp.escape(directive)}\\s+"${RegExp.escape(item)}"(?:\\s|,|#|\$)',
+    );
     final lines = file.readAsLinesSync();
     final newLines = lines
-        .where((line) => line.trim() != targetLine.trim())
+        .where((line) => !pattern.hasMatch(line.trimLeft()))
         .toList();
-    file.writeAsStringSync('${newLines.join('\n')}\n');
+    if (newLines.length == lines.length) return false;
+    file.writeAsStringSync(newLines.isEmpty ? '' : '${newLines.join('\n')}\n');
+    return true;
   }
 
   @override
@@ -529,7 +545,10 @@ class BrewfileUpkeeper implements Upkeeper {
           'cleanup',
           '--file=${tempBrewfile.path}',
           '--force',
-          '--no-vscode',
+          '--formula',
+          '--cask',
+          '--tap',
+          if (!_isMacOS()) '--flatpak',
         ];
         final cleanupProc = await _processRunner('brew', cleanupArgs);
         final cleanupOut = cleanupProc.stdout.toString().trim();

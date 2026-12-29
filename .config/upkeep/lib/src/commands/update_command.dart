@@ -36,8 +36,8 @@ class UpdateCommand extends Command<int> {
         'cleanup',
         negatable: false,
         help:
-            'Cleanup unmanaged Brewfile packages, or dormant gitignored '
-            'repo node_modules when targeting js_hygiene',
+            'Cleanup unmanaged Brewfile packages when targeting brewfile, or '
+            'dormant gitignored repo node_modules when targeting js_hygiene',
       );
   }
 
@@ -50,6 +50,18 @@ class UpdateCommand extends Command<int> {
     final autoYes = argResults!['yes'] as bool;
     final verbose = argResults!['verbose'] as bool;
     final cleanup = argResults!['cleanup'] as bool;
+
+    final explicitSkills = targets.any((t) => t.toLowerCase() == 'skills');
+    final explicitJsHygiene = targets.any(
+      (t) => t.toLowerCase() == 'js_hygiene',
+    );
+    final explicitBrewfile = targets.any((t) => t.toLowerCase() == 'brewfile');
+    if (cleanup && !explicitBrewfile && !explicitJsHygiene) {
+      throw UsageException(
+        '--cleanup requires targeting "brewfile" or "js_hygiene".',
+        usage,
+      );
+    }
 
     final upkeepRunner = UpkeepRunner();
     print('🔄 Checking system status across enabled upkeepers in parallel...');
@@ -90,11 +102,6 @@ class UpdateCommand extends Command<int> {
     print(
       '\n🚀 Applying updates for selected subsystems: ${toUpdate.join(', ')}...\n',
     );
-    final explicitSkills = targets.any((t) => t.toLowerCase() == 'skills');
-    final explicitJsHygiene = targets.any(
-      (t) => t.toLowerCase() == 'js_hygiene',
-    );
-    final explicitBrewfile = targets.any((t) => t.toLowerCase() == 'brewfile');
     final updateResults = await upkeepRunner.updateSelected(
       toUpdate,
       verbose: verbose,

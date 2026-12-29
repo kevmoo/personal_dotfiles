@@ -1,6 +1,5 @@
 # ~/.Brewfile.linux - Linux-only Flatpaks and fonts
 
-tap "sinelaw/fresh"
 brew "fresh-editor"
 
 
