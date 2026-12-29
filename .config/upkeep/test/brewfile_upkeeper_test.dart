@@ -90,7 +90,9 @@ void main() {
           outputWriter: output.write,
           processRunner: (executable, args) async {
             invoked.add('$executable ${args.join(' ')}');
-            if (args.length == 1 && args.first == 'leaves') {
+            if (args.length == 2 &&
+                args.first == 'leaves' &&
+                args.last == '--installed-on-request') {
               return ProcessResult(0, 0, 'bat\nffmpeg\nhtop\njq\ntree\n', '');
             }
             if (args.contains('--formula')) {
@@ -203,8 +205,9 @@ void main() {
               );
             }
             if (executable == 'brew' &&
-                args.length == 1 &&
-                args.first == 'leaves') {
+                args.length == 2 &&
+                args.first == 'leaves' &&
+                args.last == '--installed-on-request') {
               return ProcessResult(0, 0, 'bat\n', '');
             }
             if (executable == 'brew' && args.contains('--formula')) {
@@ -223,8 +226,43 @@ void main() {
       },
     );
 
+    test('triageInteractive removes missing Brewfile lines with comments or options', () async {
+      sharedBrewfile.writeAsStringSync(
+        'brew "bat"          # Cat clone\n'
+        'brew "bat-extras"   # Keep prefix-similar entry\n'
+        '# brew "bat"        # Keep commented line\n'
+        'brew "dart-lang/dart/dart@3.12.2", trusted: true # Dart SDK\n',
+      );
+      final inputs = <String>['r', 'r'];
+      var inputIndex = 0;
+      final output = StringBuffer();
+
+      final upkeeper = BrewfileUpkeeper(
+        isCloudtopOverride: false,
+        isMacOSOverride: true,
+        homeDirOverride: () => tempHome.path,
+        inputReader: () => inputs[inputIndex++],
+        outputWriter: output.write,
+        processRunner: _fakeBrewRunner(
+          leaves: ['bat-extras'],
+          formulae: ['bat-extras'],
+          casks: ['vscodium'],
+        ),
+      );
+
+      await upkeeper.triageInteractive();
+
+      check(sharedBrewfile.readAsStringSync()).equals(
+        'brew "bat-extras"   # Keep prefix-similar entry\n'
+        '# brew "bat"        # Keep commented line\n',
+      );
+      check(output.toString()).contains("Removed 'bat' from Brewfile");
+      check(output.toString())
+          .contains("Removed 'dart-lang/dart/dart@3.12.2' from Brewfile");
+    });
+
     test(
-      'update with cleanup passes --no-vscode and prints cleanup output',
+      'update with cleanup uses explicit allowlist on Linux and prints output',
       () async {
         final invoked = <(String, List<String>)>[];
         final output = StringBuffer();
@@ -252,12 +290,39 @@ void main() {
         check(result.success).isTrue;
         check(invoked.length).equals(2);
         check(invoked[0].$2).not(.it()..contains('--force-cleanup'));
-        check(invoked[1].$2).contains('cleanup');
-        check(invoked[1].$2).contains('--force');
-        check(invoked[1].$2).contains('--no-vscode');
+        final cleanupArgs = invoked[1].$2;
+        check(cleanupArgs).contains('cleanup');
+        check(cleanupArgs).contains('--force');
+        check(cleanupArgs).contains('--formula');
+        check(cleanupArgs).contains('--cask');
+        check(cleanupArgs).contains('--tap');
+        check(cleanupArgs).contains('--flatpak');
+        check(cleanupArgs).not(.it()..contains('--no-vscode'));
         check(output.toString()).contains('Uninstalled 1 formula: sem-cli');
       },
     );
+
+    test('update with cleanup omits --flatpak on macOS', () async {
+      final invoked = <(String, List<String>)>[];
+      final upkeeper = BrewfileUpkeeper(
+        isCloudtopOverride: false,
+        isMacOSOverride: true,
+        homeDirOverride: () => tempHome.path,
+        processRunner: (executable, args) async {
+          invoked.add((executable, args));
+          return ProcessResult(0, 0, '', '');
+        },
+      );
+
+      final result = await upkeeper.update(cleanup: true);
+      check(result.success).isTrue;
+      final cleanupArgs = invoked[1].$2;
+      check(cleanupArgs).contains('--formula');
+      check(cleanupArgs).contains('--cask');
+      check(cleanupArgs).contains('--tap');
+      check(cleanupArgs).not(.it()..contains('--flatpak'));
+      check(cleanupArgs).not(.it()..contains('--no-vscode'));
+    });
 
     test(
       'update with cleanup refuses to run when Brewfiles are empty or missing',
@@ -298,7 +363,9 @@ ProcessRunner _fakeBrewRunner({
       }
       return ProcessResult(0, 0, '${flatpaks.join('\n')}\n', '');
     }
-    if (args.length == 1 && args.first == 'leaves') {
+    if (args.length == 2 &&
+        args.first == 'leaves' &&
+        args.last == '--installed-on-request') {
       return ProcessResult(0, 0, '${leaves.join('\n')}\n', '');
     }
     if (args.contains('--formula')) {

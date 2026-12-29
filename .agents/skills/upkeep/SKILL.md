@@ -13,6 +13,7 @@ Use the `upkeep` CLI executable to audit system status, list available adapters,
 | :--- | :--- | :--- |
 | `upkeep check` | Non-destructive status audit across upkeepers | `upkeep check --json` |
 | `upkeep update` | Apply updates for target or outdated upkeepers | `upkeep update --yes` |
+| `upkeep triage` | Interactively reconcile Brewfile discrepancies | `upkeep triage` |
 | `upkeep list` | List registered upkeepers and host support status | `upkeep list` |
 
 ## 1. Non-Destructive Status Audit (`upkeep check`)
@@ -36,8 +37,18 @@ To update specific upkeepers directly:
 ```bash
 upkeep update brew
 ```
+To prune unmanaged Brewfile entries (formulae, casks, taps, and Flatpaks on Linux) or dormant gitignored `node_modules`, pass `--cleanup` alongside an explicit `brewfile` or `js_hygiene` target:
+```bash
+upkeep update brewfile --cleanup
+```
 
-## 3. Adapter Registry (`upkeep list`)
+## 3. Interactive Brewfile Triage (`upkeep triage`)
+To review unmanaged requested formulae/casks/Flatpaks or missing Brewfile entries one by one:
+```bash
+upkeep triage
+```
+
+## 4. Adapter Registry (`upkeep list`)
 To list registered upkeepers and check support status on the current host:
 ```bash
 upkeep list

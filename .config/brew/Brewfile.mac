@@ -21,4 +21,5 @@ brew "zbar"         # Barcode reading library and tools
 cask "bluesnooze"                 # Sleeping/waking Bluetooth utility
 cask "font-roboto-mono-nerd-font" # Nerd Font
 cask "vscodium"                   # VSCode, no BS
+tap "dart-lang/dart", trusted: true
 brew "dart-lang/dart/dart@3.12.2"

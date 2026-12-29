@@ -21,8 +21,7 @@ brew "zsh-syntax-highlighting"
 brew "lazygit"
 
 # Newly added shared tools
-tap "valkyrie00/bbrew"
-brew "valkyrie00/bbrew/bbrew"        # Modern TUI for managing Homebrew packages/casks
+brew "bbrew"                         # Modern TUI for managing Homebrew packages/casks
 brew "atuin"        # SQLite-based shell history search with interactive UI
 
 

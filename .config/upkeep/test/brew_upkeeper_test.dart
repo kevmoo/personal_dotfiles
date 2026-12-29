@@ -44,6 +44,7 @@ void main() {
             }),
             '',
           ),
+          ['autoremove', '--dry-run'] => ProcessResult(0, 0, '', ''),
           ['list', '--formula'] => ProcessResult(0, 0, 'git\nripgrep\n', ''),
           _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
         },
@@ -75,6 +76,7 @@ void main() {
             }),
             '',
           ),
+          ['autoremove', '--dry-run'] => ProcessResult(0, 0, '', ''),
           ['list', '--formula'] => ProcessResult(0, 0, 'git\nnode@24\n', ''),
           _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
         },
@@ -112,6 +114,7 @@ void main() {
             '',
           ),
           ['list', '--formula'] => ProcessResult(0, 0, 'llvm\n', ''),
+          ['autoremove', '--dry-run'] => ProcessResult(0, 0, '', ''),
           _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
         },
       );
@@ -137,6 +140,7 @@ void main() {
               '',
               'Error: Failed to query outdated formulae',
             ),
+            ['autoremove', '--dry-run'] => ProcessResult(0, 0, '', ''),
             _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
           },
         );
@@ -149,5 +153,102 @@ void main() {
             .contains('Failed to query outdated formulae');
       },
     );
+
+    test(
+      'flags autoremovable formulae as outdated when nothing else is outdated',
+      () async {
+        final upkeeper = BrewUpkeeper(
+          isCloudtopOverride: false,
+          homeDirOverride: () => homeDir.path,
+          brewPrefixOverride: () => brewPrefix.path,
+          processRunner: (exe, args) async => switch (args) {
+            ['outdated', '--json'] => ProcessResult(
+              0,
+              0,
+              jsonEncode({
+                'formulae': const <Object>[],
+                'casks': const <Object>[],
+              }),
+              '',
+            ),
+            ['autoremove', '--dry-run'] => ProcessResult(
+              0,
+              0,
+              '==> Would autoremove 2 unneeded formulae:\nlibkrunfw\nlibfoo\n',
+              '',
+            ),
+            _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
+          },
+        );
+
+        final status = await upkeeper.check();
+        check(status.state).equals(UpkeepState.outdated);
+        check(status.summary).equals('2 prunable');
+        check(status.details).deepEquals([
+          'Prunable formula: libkrunfw',
+          'Prunable formula: libfoo',
+        ]);
+        check(status.actionHint).isNull;
+      },
+    );
+
+    test(
+      'warns and stays upToDate when brew autoremove --dry-run exits non-zero',
+      () async {
+        final warnings = <String>[];
+        diagnosticSinkOverride = warnings.add;
+        addTearDown(() => diagnosticSinkOverride = null);
+
+        final upkeeper = BrewUpkeeper(
+          isCloudtopOverride: false,
+          homeDirOverride: () => homeDir.path,
+          brewPrefixOverride: () => brewPrefix.path,
+          processRunner: (exe, args) async => switch (args) {
+            ['outdated', '--json'] => ProcessResult(
+              0,
+              0,
+              jsonEncode({
+                'formulae': const <Object>[],
+                'casks': const <Object>[],
+              }),
+              '',
+            ),
+            ['autoremove', '--dry-run'] => ProcessResult(
+              0,
+              1,
+              '',
+              'autoremove boom',
+            ),
+            _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
+          },
+        );
+
+        final status = await upkeeper.check();
+        check(status.state).equals(UpkeepState.upToDate);
+        check(warnings.single).contains('brew autoremove --dry-run failed');
+      },
+    );
+
+    test('update notes and logs non-zero brew cleanup exit code', () async {
+      final warnings = <String>[];
+      diagnosticSinkOverride = warnings.add;
+      addTearDown(() => diagnosticSinkOverride = null);
+
+      final upkeeper = BrewUpkeeper(
+        isCloudtopOverride: false,
+        homeDirOverride: () => homeDir.path,
+        brewPrefixOverride: () => brewPrefix.path,
+        processRunner: (exe, args) async => switch (args) {
+          ['update'] || ['upgrade'] => ProcessResult(0, 0, '', ''),
+          ['cleanup'] => ProcessResult(0, 1, '', 'Could not remove old keg'),
+          _ => ProcessResult(0, 1, '', 'unexpected $exe $args'),
+        },
+      );
+
+      final result = await upkeeper.update();
+      check(result.success).isTrue;
+      check(result.message).contains('brew cleanup exited with code 1');
+      check(warnings.single).contains('Could not remove old keg');
+    });
   });
 }

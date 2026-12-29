@@ -122,10 +122,10 @@ class BrewUpkeeper implements Upkeeper {
         ..._parseBrewfileEntries(osBrewfile, 'cask'),
       };
 
-      final outdatedResult = await _processRunner('brew', [
-        'outdated',
-        '--json',
-      ]);
+      final (outdatedResult, prunableFormulae) = await (
+        _processRunner('brew', ['outdated', '--json']),
+        _checkAutoremovableFormulae(),
+      ).wait;
       final rawOut = outdatedResult.stdout.toString().trim();
       if (outdatedResult.exitCode != 0) {
         final errOut = outdatedResult.stderr.toString().trim();
@@ -171,9 +171,13 @@ class BrewUpkeeper implements Upkeeper {
       }
 
       final orphanNodeModules = await _checkOrphanedNodeModules();
+      final prunableDetails = [
+        for (final f in prunableFormulae) 'Prunable formula: $f',
+      ];
       final details = <String>[
         ...directOutdatedDetails,
         ...dependencyOutdatedDetails,
+        ...prunableDetails,
         if (orphanNodeModules != null) ...[
           'Orphaned Homebrew node_modules (${orphanNodeModules.entries.length} '
               'entry/entries in ${orphanNodeModules.dirPath}; no Homebrew node formula installed):',
@@ -189,14 +193,16 @@ class BrewUpkeeper implements Upkeeper {
         );
       }
 
-      final hasOutdated =
+      final hasAutoFix =
           directOutdatedDetails.isNotEmpty ||
-          dependencyOutdatedDetails.isNotEmpty;
+          dependencyOutdatedDetails.isNotEmpty ||
+          prunableDetails.isNotEmpty;
       final summaryParts = <String>[
         if (directOutdatedDetails.isNotEmpty)
           '${directOutdatedDetails.length} Brewfile outdated',
         if (dependencyOutdatedDetails.isNotEmpty)
           '${dependencyOutdatedDetails.length} dependencies outdated',
+        if (prunableDetails.isNotEmpty) '${prunableDetails.length} prunable',
         if (orphanNodeModules != null)
           'orphaned lib/node_modules (${orphanNodeModules.entries.length})',
       ];
@@ -204,7 +210,7 @@ class BrewUpkeeper implements Upkeeper {
       return UpkeepStatus(
         upkeeperId: id,
         displayName: displayName,
-        state: hasOutdated ? UpkeepState.outdated : UpkeepState.needsTriage,
+        state: hasAutoFix ? UpkeepState.outdated : UpkeepState.needsTriage,
         summary: summaryParts.join(', '),
         details: details,
         actionHint: orphanNodeModules != null
@@ -220,6 +226,25 @@ class BrewUpkeeper implements Upkeeper {
         errorMessage: e.toString(),
       );
     }
+  }
+
+  Future<List<String>> _checkAutoremovableFormulae() async {
+    final res = await _processRunner('brew', ['autoremove', '--dry-run']);
+    if (res.exitCode != 0) {
+      final errOut = res.stderr.toString().trim();
+      warnDiagnostic(
+        id,
+        'brew autoremove --dry-run failed (exit ${res.exitCode})',
+        errOut.isNotEmpty ? errOut : null,
+      );
+      return const [];
+    }
+    return res.stdout
+        .toString()
+        .split('\n')
+        .map((l) => l.trim())
+        .where((l) => l.isNotEmpty && !l.startsWith('==>'))
+        .toList();
   }
 
   Future<({String dirPath, List<String> entries})?>
@@ -280,14 +305,32 @@ class BrewUpkeeper implements Upkeeper {
         );
       }
 
-      // 3. brew cleanup
-      await _processRunner('brew', ['cleanup']);
+      // 3. brew cleanup (also runs autoremove unless HOMEBREW_NO_AUTOREMOVE is set)
+      final cleanupProc = await _processRunner('brew', ['cleanup']);
+      if (verbose) {
+        final cleanupOut = cleanupProc.stdout.toString().trim();
+        if (cleanupOut.isNotEmpty) {
+          stdout.writeln(cleanupOut);
+        }
+      }
+      final cleanupNote = cleanupProc.exitCode == 0
+          ? ''
+          : ' (brew cleanup exited with code ${cleanupProc.exitCode})';
+      if (cleanupProc.exitCode != 0) {
+        final errOut = cleanupProc.stderr.toString().trim();
+        warnDiagnostic(
+          id,
+          'brew cleanup exited with code ${cleanupProc.exitCode}',
+          errOut.isNotEmpty ? errOut : null,
+        );
+      }
 
       return UpkeepResult(
         upkeeperId: id,
         displayName: displayName,
         success: true,
-        message: 'Installed Homebrew packages successfully upgraded',
+        message:
+            'Installed Homebrew packages successfully upgraded$cleanupNote',
       );
     } catch (e) {
       return UpkeepResult(
