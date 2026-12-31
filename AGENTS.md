@@ -135,9 +135,12 @@ Shared across Claude Code, Gemini CLI, and IDE agents via `~/AGENTS.md`.
   (`kscripts pr-check` in `~/github/kevmoo/*`; `gh pr create -f` on 1-commit
   branches: imperative subject `<=70 chars`, bulleted body, `Fixes #123`) and
   `pr-triage` after pushing to a reviewed PR.
-- **Outbound Artifacts (issues, PRs, CLs, bugs, chat, email)**: Write for the
-  reader's next decision, not for the record of your work; apply the Five
-  Principles in `gh-post` / `cold-read` before posting.
+- **Outbound Artifacts (issues, PRs, CLs, bugs, chat, email, form posts)**:
+  Write for the reader's next decision, not for the record of your work; apply
+  the Five Principles in `gh-post` / `cold-read` before posting, and run
+  `prose-review` (`kscripts prose-check --json --format=text`) on drafted
+  emails, portal/web form posts, and multi-paragraph outbound messages before
+  presenting or sending.
   - Mechanics: `# <Proposed Title>` on line 1; inline review comments `<= 50`
     words; `@mentions` only when named by the user. PR bodies describe the
     merged end state; open questions go in a follow-up comment, and only a known
