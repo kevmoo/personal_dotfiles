@@ -5,9 +5,11 @@ description: >-
   comprehension barriers, missing reader asks, and structural drift, then guides
   surgical causal-English remediation. Use when invoking /prose-review or
   reviewing design docs, PRDs, RFCs, strategy memos, analytical readouts,
-  runbooks, and READMEs before sharing or publishing. Don't use for reviewing code diffs (use pr-review), triaging existing pull request comments
-  or CI failures (use pr-triage), or checking quick 3-line triage clarity on
-  short issues and pull requests (use cold-read).
+  runbooks, READMEs, and outbound messages (emails, portal/web form posts)
+  before sharing, posting, or sending. Don't use for reviewing code diffs (use
+  pr-review), triaging existing pull request comments or CI failures (use
+  pr-triage), or checking quick 3-line triage clarity on short issues and pull
+  requests (use cold-read).
 key_features:
   - Deterministic prose smell scanning across four calibrated document profiles
   - Inquisitor false-positive filtering for CLI, API, and technical idioms
