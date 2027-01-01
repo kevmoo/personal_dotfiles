@@ -125,8 +125,9 @@
       "updatedAt": "2026-06-29T19:19:37.575Z"
     },
     "new-worktree": {
+      "commit": "40349f66a95377bd7417fdc43cd9104d2e4f12a3",
       "installedAt": "2026-08-03T20:47:42.350Z",
-      "skillFolderHash": "ae086ff90c4de61b5ea2703924e9983bc026e769",
+      "skillFolderHash": "baab6babd6d7768c1cbbd0b34afb262711e81914",
       "skillPath": "skills/new-worktree/SKILL.md",
       "source": "kevmoo/kevmoo_skills",
       "sourceType": "github",
